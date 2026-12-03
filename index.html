@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>聖誕銷售收款</title>
+<style>
+:root{
+  --bg:#f6f5f2; --card:#fff; --text:#1d1d1b; --muted:#6b6a66; --line:#e4e2dc;
+  --accent:#a3262a; --accent-soft:#fbeeee; --ok:#2f6b3a; --ok-soft:#eaf3e6;
+  --radius:12px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  font-size:16px;line-height:1.4}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+.wrap{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;gap:8px;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;font-weight:600;margin:0;flex:1}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px}
+main{flex:1;padding:12px 16px 120px}
+.hidden{display:none!important}
+
+/* staff */
+.staff-title{font-size:20px;font-weight:600;margin:24px 0 4px}
+.staff-sub{color:var(--muted);margin:0 0 20px}
+.staff-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.staff-grid button{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:20px 8px;font-size:18px;font-weight:500}
+.staff-grid button:active{background:var(--accent-soft);border-color:var(--accent)}
+
+/* shop：編號鍵盤 */
+.hint{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:14px;margin:2px 0 10px}
+.undo{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;font-size:15px;color:var(--text)}
+.undo:disabled{color:#c9c7c0}
+.sect{font-size:13px;color:var(--muted);margin:16px 0 8px}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+@media (min-width:480px){.tiles{gap:9px}}
+.tiles + .sect + .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tile{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  aspect-ratio:1/1.05;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;user-select:none;overflow:visible}
+.tile:active{transform:scale(.95);background:var(--accent-soft)}
+.tile.on{border:2px solid var(--accent);background:var(--accent-soft)}
+.tile .tn{font-size:26px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile .tt{font-size:10px;color:var(--muted);line-height:1.2;margin-top:3px;max-width:100%;text-align:center;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+.tile.var .tn::after{content:'';position:absolute;top:6px;left:6px;width:6px;height:6px;border-radius:50%;background:#c9a24a}
+.tile.combo{aspect-ratio:auto;padding:10px 4px}
+.tile.combo .tn{font-size:20px}
+.tile.combo.on{border-color:var(--ok);background:var(--ok-soft)}
+.tile.combo.on .badge{background:var(--ok)}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--muted)}
+.tag.free{border-color:#b7d3b0;color:var(--ok)}
+.badge{position:absolute;top:-8px;right:-8px;min-width:24px;height:24px;border-radius:12px;background:var(--accent);
+  color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 6px;z-index:1}
+.lno{flex:none;min-width:38px;height:38px;padding:0 4px;border-radius:9px;background:var(--text);color:#fff;
+  font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.lno.combo{background:var(--ok);font-size:14px}
+
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.bar-in{max-width:528px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;
+  background:var(--text);color:#fff;border-radius:14px;padding:14px 18px;font-size:16px;width:100%}
+.bar-in:disabled{background:#c9c7c0}
+.bar-in .amt{font-size:20px;font-weight:600}
+
+/* checkout */
+.back{color:var(--muted);font-size:15px;padding:4px 0 8px}
+.lines{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.line{display:flex;align-items:center;gap:10px;padding:12px;border-top:1px solid var(--line)}
+.line:first-child{border-top:0}
+.line .info{flex:1;min-width:0}
+.line .nm{font-weight:500}
+.line .spec{font-size:13px;color:var(--muted);margin-top:2px}
+.line .spec.save{color:var(--ok)}
+.line .sub{font-weight:600;min-width:64px;text-align:right}
+.step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px}
+.step button{width:34px;height:34px;font-size:18px;color:var(--muted)}
+.step span{min-width:22px;text-align:center;font-weight:600}
+.sum{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.sum .r{display:flex;justify-content:space-between;padding:4px 0;color:var(--muted)}
+.sum .r b{color:var(--text);font-weight:500}
+.sum .total{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;display:flex;justify-content:space-between;align-items:baseline}
+.sum .total .v{font-size:34px;font-weight:700;letter-spacing:.5px}
+.handler{color:var(--muted);font-size:14px;margin-top:10px;text-align:right}
+
+/* records */
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.stat .k{font-size:13px;color:var(--muted)}
+.stat .v{font-size:20px;font-weight:600;margin-top:2px}
+.actions{display:flex;gap:8px;margin-bottom:14px}
+.btn{flex:1;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:12px;font-weight:500}
+.btn.primary{background:var(--text);color:#fff;border-color:var(--text)}
+.btn.danger{color:var(--accent)}
+.order{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:8px}
+.order .top{display:flex;justify-content:space-between;align-items:baseline}
+.order .no{font-weight:600}
+.order .when{font-size:13px;color:var(--muted)}
+.order .its{font-size:14px;color:var(--muted);margin:6px 0}
+.order .bot{display:flex;justify-content:space-between;align-items:center}
+.order .del{font-size:13px;color:var(--muted);text-decoration:underline}
+.empty{color:var(--muted);text-align:center;padding:40px 0}
+
+/* variant sheet */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0;font-size:18px}
+.sheet .p{color:var(--muted);margin:2px 0 14px}
+.sheet .lbl{font-size:13px;color:var(--muted);margin:10px 0 6px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:56px;font-size:16px}
+.opt.sel{border:2px solid var(--accent);padding:9px 15px;background:var(--accent-soft);font-weight:600}
+.sheet .cancel{display:block;width:100%;margin-top:16px;padding:12px;color:var(--muted)}
+
+.toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ok);color:#fff;
+  padding:10px 16px;border-radius:10px;font-size:15px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">台南場 聖誕銷售</h1>
+    <button class="chip hidden" id="btnRecords">紀錄</button>
+    <button class="chip hidden" id="btnStaff"></button>
+  </header>
+  <main>
+    <section id="s-staff"></section>
+    <section id="s-shop" class="hidden"></section>
+    <section id="s-checkout" class="hidden"></section>
+    <section id="s-records" class="hidden"></section>
+  </main>
+</div>
+<div class="bar hidden" id="bar"><button class="bar-in" id="barBtn"></button></div>
+<div class="mask hidden" id="mask"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 設定：商品與同工（改價或加商品只改這裡） ===== */
+const STAFF = ['Deborah','Ellery','Jessica','Lisa','Mark','Richard','Steve','Wanda'];
+const TAXED = '應', FREE = '免';
+/* 順序與編號跟紙本銷售表一致 */
+const PRODUCTS = [
+  {no:1,  name:'All Is Well', sub:'CD', price:100, tax:TAXED},
+  {no:2,  name:'聖誕音樂經典英', sub:'CD', price:100, tax:TAXED},
+  {no:3,  name:'Amazing Love 測不透的愛', sub:'CD', price:100, tax:TAXED},
+  {no:4,  name:'因愛啟程', sub:'CD', price:100, tax:TAXED},
+  {no:5,  name:'因愛啟程 彭蒙惠的圖文詩語', sub:'書', price:150, tax:TAXED},
+  {no:6,  name:'愛是一生的堅持', sub:'書', price:150, tax:FREE},
+  {no:7,  name:'一生的朋友', sub:'書', price:150, tax:FREE},
+  {no:8,  name:'因愛啟程 USB', sub:'USB', price:700, tax:TAXED},
+  {no:9,  name:'韻轉的愛', sub:'USB 天韻精選100首', price:1400, tax:TAXED},
+  {no:10, name:'Keep on Singing', sub:'USB 天韻英文77首', price:1250, tax:TAXED},
+  {no:11, name:'我想安靜', sub:'USB 天韻純音樂55首', price:950, tax:TAXED},
+  {no:12, name:'超越的愛', sub:'USB 天韻聖誕65首', price:950, tax:TAXED},
+  {no:13, name:'天韻T恤', price:450, tax:TAXED, colors:['麻灰','黑','鐵灰','軍綠'], sizes:['XS','S','M','L','XL']},
+  {no:14, name:'LED天韻小燈箱', sub:'圓形磁吸款', price:150, tax:TAXED},
+  {no:15, name:'空英輕巧手提帆布袋', price:50, tax:TAXED},
+  {no:16, name:'天韻帆布袋', sub:'黑條紋', price:150, tax:TAXED},
+  {no:17, name:'詩篇丹寧提袋', price:300, tax:TAXED},
+  {no:18, name:'天韻漁夫帽', price:350, tax:TAXED, colors:['黑','卡其']},
+  {no:19, name:'天韻帽T', price:1000, tax:TAXED, colors:['白','灰','黑','藍'], sizes:['S','M','L','XL']},
+  {no:20, name:'荊棘冠冕厚磅潮T', price:980, tax:TAXED, colors:['燕麥','松茸','黑'], sizes:['S','M','L','XL']},
+  {no:21, name:'睡夢鄉親子有聲故事機', sub:'俏皮粉', price:2800, tax:TAXED},
+  {no:22, name:'天韻NFC音樂擴香瓶', sub:'150ml', price:680, tax:TAXED},
+];
+/* 組合價：A 群任一 + B 群任一 = BUNDLE_PRICE（自動套用，優先配對省最多的；順序同紙本 9+11、9+12、10+11、10+12） */
+const BUNDLE_A = [9,10], BUNDLE_B = [11,12], BUNDLE_PRICE = 2000;
+const BUNDLE_AFTER = Math.max(...BUNDLE_A, ...BUNDLE_B); // 紙本上組合價列在 #12 後面
+const STORE_KEY = 'xmas2026-tainan';
+
+/* ===== 狀態 ===== */
+const P = Object.fromEntries(PRODUCTS.map(p=>[p.no,p]));
+const isBundleNo = n => BUNDLE_A.includes(n) || BUNDLE_B.includes(n);
+let S = load() || {staff:null, cart:[], orders:[], seq:0};
+let screen = S.staff ? 'shop' : 'staff';
+let sheet = null; // {no,color,size}
+
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE_KEY)); }catch(e){ return null; } }
+function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(S)); }catch(e){} }
+const $ = id => document.getElementById(id);
+const money = n => '$' + n.toLocaleString('en-US');
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ===== 購物車 ===== */
+const keyOf = (no,color='',size='') => `${no}|${color}|${size}`;
+let undoStack = []; // 每次點按加入的 key（組合一次加兩個），供「復原」
+function add(no,color='',size=''){ // 只改資料，呼叫端負責 render
+  const key = keyOf(no,color,size);
+  const e = S.cart.find(x=>x.key===key);
+  if(e) e.qty++; else S.cart.push({key,no,color,size,qty:1});
+  save();
+  return key;
+}
+function change(key,d){
+  const e = S.cart.find(x=>x.key===key); if(!e) return;
+  e.qty += d;
+  if(e.qty<=0) S.cart = S.cart.filter(x=>x!==e);
+  save(); render();
+}
+function decLast(no){
+  const list = S.cart.filter(x=>x.no===no);
+  if(list.length) change(list[list.length-1].key,-1);
+}
+const qtyOf = no => S.cart.filter(x=>x.no===no).reduce((a,x)=>a+x.qty,0);
+
+/* 計算：自動配組合價、分應稅/免稅 */
+function compute(){
+  const rem = {};
+  [...BUNDLE_A,...BUNDLE_B].forEach(n=>rem[n]=qtyOf(n));
+  const bundles = [];
+  for(const a of BUNDLE_A) for(const b of BUNDLE_B){
+    const n = Math.min(rem[a],rem[b]);
+    if(n>0){ bundles.push({a,b,qty:n}); rem[a]-=n; rem[b]-=n; }
+  }
+  const lines = [];
+  for(const p of PRODUCTS){
+    const entries = S.cart.filter(x=>x.no===p.no);
+    if(isBundleNo(p.no)){
+      if(rem[p.no]>0) lines.push({kind:'item', key:entries[0].key, no:p.no, name:p.name, spec:p.sub||'', qty:rem[p.no], price:p.price, tax:p.tax});
+    } else {
+      entries.forEach(e=>lines.push({kind:'item', key:e.key, no:p.no, name:p.name,
+        spec:[e.color,e.size].filter(Boolean).join(' / ') || (p.sub||''), qty:e.qty, price:p.price, tax:p.tax}));
+    }
+    if(p.no===BUNDLE_AFTER){
+      bundles.forEach(bd=>{
+        const A=P[bd.a], B=P[bd.b];
+        lines.push({kind:'bundle', a:bd.a, b:bd.b, no:`${bd.a}+${bd.b}`, name:`${A.name} + ${B.name}`, spec:'組合價',
+          qty:bd.qty, price:BUNDLE_PRICE, tax:TAXED, saved:(A.price+B.price-BUNDLE_PRICE)*bd.qty});
+      });
+    }
+  }
+  lines.forEach(l=>l.subtotal=l.price*l.qty);
+  const taxed = lines.filter(l=>l.tax===TAXED).reduce((a,l)=>a+l.subtotal,0);
+  const free  = lines.filter(l=>l.tax===FREE).reduce((a,l)=>a+l.subtotal,0);
+  const saved = lines.reduce((a,l)=>a+(l.saved||0),0);
+  const count = S.cart.reduce((a,x)=>a+x.qty,0);
+  return {lines, taxed, free, total:taxed+free, saved, count};
+}
+
+/* ===== 畫面 ===== */
+function render(){
+  ['staff','shop','checkout','records'].forEach(s=>$('s-'+s).classList.toggle('hidden', s!==screen));
+  $('btnStaff').classList.toggle('hidden', !S.staff || screen==='staff');
+  $('btnRecords').classList.toggle('hidden', !S.staff || screen==='staff');
+  $('btnStaff').textContent = S.staff ? '經手人：' + S.staff : '';
+  $('btnRecords').textContent = screen==='records' ? '返回' : `紀錄 ${S.orders.length}`;
+  const c = compute();
+  if(screen==='staff') renderStaff();
+  if(screen==='shop') renderShop(c);
+  if(screen==='checkout') renderCheckout(c);
+  if(screen==='records') renderRecords();
+  renderBar(c);
+  renderSheet();
+}
+
+function renderStaff(){
+  $('s-staff').innerHTML = `
+    <p class="staff-title">請選擇你的名字</p>
+    <p class="staff-sub">每筆訂單會自動記錄經手人</p>
+    <div class="staff-grid">${STAFF.map(n=>`<button data-staff="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
+}
+
+function renderShop(c){
+  const applied = {};
+  c.lines.filter(l=>l.kind==='bundle').forEach(l=>applied[l.no]=l.qty);
+  const tiles = PRODUCTS.map(p=>{
+    const q = qtyOf(p.no);
+    return `<div class="tile ${q?'on':''} ${p.colors?'var':''}" data-add="${p.no}" role="button">
+      <div class="tn">${p.no}</div><div class="tt">${esc(p.name)}</div>${q?`<div class="badge">${q}</div>`:''}</div>`;
+  }).join('');
+  let combos = '';
+  for(const a of BUNDLE_A) for(const b of BUNDLE_B){
+    const n = applied[`${a}+${b}`]||0;
+    combos += `<div class="tile combo ${n?'on':''}" data-binc="${a},${b}" role="button">
+      <div class="tn">${a}+${b}</div><div class="tt">組合 ${money(BUNDLE_PRICE)}</div>${n?`<div class="badge">${n}</div>`:''}</div>`;
+  }
+  $('s-shop').innerHTML = `
+    <div class="hint"><span>照表單編號點，點一下 +1</span>
+      <button class="undo" data-act="undo" ${undoStack.length?'':'disabled'}>↶ 復原</button></div>
+    <div class="tiles">${tiles}</div>
+    <div class="sect">組合價（9或10 + 11或12，分開點也會自動套用）</div>
+    <div class="tiles">${combos}</div>`;
+}
+
+function renderCheckout(c){
+  if(!c.lines.length){ screen='shop'; return render(); }
+  $('s-checkout').innerHTML = `
+    <button class="back" data-go="shop">‹ 繼續加購</button>
+    <div class="lines">${c.lines.map(l=>{
+      const dec = l.kind==='bundle' ? `data-bdec="${l.a},${l.b}"` : `data-chg="${esc(l.key)}" data-d="-1"`;
+      const inc = l.kind==='bundle' ? `data-binc="${l.a},${l.b}"` : `data-chg="${esc(l.key)}" data-d="1"`;
+      return `<div class="line">
+        <div class="lno ${l.kind==='bundle'?'combo':''}">${l.no}</div>
+        <div class="info"><div class="nm">${esc(l.name)}</div>
+          <div class="spec ${l.kind==='bundle'?'save':''}">${l.kind==='bundle'?`組合價，省 ${money(l.saved)}`:esc(l.spec)}${l.tax===FREE?'　免稅':''}</div></div>
+        <div class="step"><button ${dec} aria-label="減少">−</button><span>${l.qty}</span><button ${inc} aria-label="增加">+</button></div>
+        <div class="sub">${money(l.subtotal)}</div>
+      </div>`}).join('')}</div>
+    <div class="sum">
+      <div class="r"><span>應稅小計</span><b>${money(c.taxed)}</b></div>
+      <div class="r"><span>免稅小計</span><b>${money(c.free)}</b></div>
+      ${c.saved?`<div class="r"><span>組合折扣（已含）</span><b style="color:var(--ok)">−${money(c.saved)}</b></div>`:''}
+      <div class="total"><span>總金額</span><span class="v">${money(c.total)}</span></div>
+    </div>
+    <div class="handler">共 ${c.count} 件 · 經手人 ${esc(S.staff)}</div>`;
+}
+
+function renderRecords(){
+  const o = S.orders;
+  const sum = k => o.reduce((a,x)=>a+x[k],0);
+  $('s-records').innerHTML = `
+    <div class="stats">
+      <div class="stat"><div class="k">訂單數</div><div class="v">${o.length}</div></div>
+      <div class="stat"><div class="k">總金額</div><div class="v">${money(sum('total'))}</div></div>
+      <div class="stat"><div class="k">應稅</div><div class="v">${money(sum('taxed'))}</div></div>
+      <div class="stat"><div class="k">免稅</div><div class="v">${money(sum('free'))}</div></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" data-act="export">匯出 Excel (CSV)</button>
+      <button class="btn danger" data-act="clear">清除全部</button>
+    </div>
+    ${o.length ? [...o].reverse().map(x=>`
+      <div class="order">
+        <div class="top"><span class="no">${esc(x.no)}</span><span class="when">${esc(x.time)} · ${esc(x.staff)}</span></div>
+        <div class="its">${x.lines.map(l=>esc((l.no?`#${l.no} `:'') + l.name + (l.spec?`（${l.spec}）`:'') + ' ×' + l.qty)).join('、')}</div>
+        <div class="bot"><button class="del" data-del="${esc(x.no)}">刪除這筆</button><b>${money(x.total)}</b></div>
+      </div>`).join('') : '<div class="empty">還沒有訂單</div>'}`;
+}
+
+function renderBar(c){
+  const bar = $('bar'), btn = $('barBtn');
+  if(screen==='shop'){
+    bar.classList.remove('hidden');
+    btn.disabled = !c.count;
+    btn.dataset.act = 'checkout';
+    btn.innerHTML = c.count ? `<span>${c.count} 件</span><span class="amt">${money(c.total)}　結帳 ›</span>` : '<span>點選商品開始</span><span></span>';
+  } else if(screen==='checkout'){
+    bar.classList.remove('hidden');
+    btn.disabled = false;
+    btn.dataset.act = 'done';
+    btn.innerHTML = `<span>✓ 完成，下一位</span><span class="amt">${money(c.total)}</span>`;
+  } else bar.classList.add('hidden');
+}
+
+function renderSheet(){
+  $('mask').classList.toggle('hidden', !sheet);
+  if(!sheet) return;
+  const p = P[sheet.no];
+  $('sheet').innerHTML = `
+    <h2>${esc(p.name)}</h2><p class="p">${money(p.price)}　${p.sizes?'選好顏色和尺寸就會加入':'選好顏色就會加入'}</p>
+    <div class="lbl">顏色</div>
+    <div class="opts">${p.colors.map(x=>`<button class="opt ${sheet.color===x?'sel':''}" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    ${p.sizes?`<div class="lbl">尺寸</div>
+    <div class="opts">${p.sizes.map(x=>`<button class="opt ${sheet.size===x?'sel':''}" data-size="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
+    <button class="cancel" data-act="close">取消</button>`;
+}
+
+function trySheetAdd(){
+  const p = P[sheet.no];
+  if(sheet.color && (!p.sizes || sheet.size)){
+    const {no,color,size} = sheet; sheet = null;
+    undoStack.push([add(no,color,size||'')]);
+    render();
+    toast(`已加入 ${p.name} ${color}${size?' / '+size:''}`);
+  } else render();
+}
+
+/* ===== 訂單與匯出 ===== */
+function finish(){
+  const c = compute(); if(!c.count) return;
+  S.seq++;
+  const d = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  const order = {
+    no: S.staff[0].toUpperCase() + '-' + String(S.seq).padStart(3,'0'),
+    date: `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    staff: S.staff,
+    lines: c.lines.map(l=>({no:String(l.no), name:l.name, spec:l.kind==='bundle'?'組合價':l.spec, qty:l.qty, price:l.price, subtotal:l.subtotal, tax:l.tax})),
+    taxed:c.taxed, free:c.free, total:c.total
+  };
+  S.orders.push(order); S.cart = []; undoStack = []; screen = 'shop';
+  save(); render(); window.scrollTo(0,0);
+  toast(`已記錄 ${order.no}　${money(order.total)}`);
+}
+
+function exportCsv(){
+  if(!S.orders.length){ toast('還沒有訂單可以匯出'); return; }
+  const q = v => { const s = String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+  const rows = [['單號','日期','時間','經手人','編號','品項','規格','數量','單價','小計','稅別','訂單應稅','訂單免稅','訂單總額']];
+  S.orders.forEach(o=>o.lines.forEach((l,i)=>rows.push([o.no,o.date,o.time,o.staff,l.no||'',l.name,l.spec,l.qty,l.price,l.subtotal,l.tax+'稅',
+    i===0?o.taxed:'', i===0?o.free:'', i===0?o.total:''])));
+  const csv = '﻿' + rows.map(r=>r.map(q).join(',')).join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  const d = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = `台南場銷售_${S.staff}_${d.getMonth()+1}月${d.getDate()}日_${d.getHours()}${String(d.getMinutes()).padStart(2,'0')}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
+
+let toastTimer;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 1600);
+}
+
+/* ===== 事件 ===== */
+document.addEventListener('click', e=>{
+  const t = e.target.closest('[data-staff],[data-add],[data-dec],[data-chg],[data-binc],[data-bdec],[data-go],[data-act],[data-color],[data-size],[data-del]');
+  if(e.target===$('mask')){ sheet=null; render(); return; }
+  if(!t) return;
+  const ds = t.dataset;
+  if(ds.staff){ S.staff = ds.staff; screen='shop'; save(); render(); return; }
+  if(ds.dec){ e.stopPropagation(); decLast(+ds.dec); return; }
+  if(ds.add){
+    const p = P[+ds.add];
+    if(p.colors) sheet = {no:p.no, color:'', size:''};
+    else undoStack.push([add(p.no)]);
+    render();
+    return;
+  }
+  if(ds.color!==undefined){ sheet.color = ds.color; trySheetAdd(); return; }
+  if(ds.size!==undefined){ sheet.size = ds.size; trySheetAdd(); return; }
+  if(ds.chg){ change(ds.chg, +ds.d); return; }
+  if(ds.binc){ const [a,b]=ds.binc.split(',').map(Number); undoStack.push([add(a),add(b)]); render(); return; }
+  if(ds.bdec){ const [a,b]=ds.bdec.split(',').map(Number); decLast(a); decLast(b); return; }
+  if(ds.go){ screen = ds.go; render(); window.scrollTo(0,0); return; }
+  if(ds.del){
+    if(confirm(`確定刪除訂單 ${ds.del}？`)){ S.orders = S.orders.filter(o=>o.no!==ds.del); save(); render(); }
+    return;
+  }
+  switch(ds.act){
+    case 'checkout': screen='checkout'; render(); window.scrollTo(0,0); break;
+    case 'done': finish(); break;
+    case 'undo': { const ks = undoStack.pop(); if(ks) ks.forEach(k=>change(k,-1)); else render(); break; }
+    case 'close': sheet=null; render(); break;
+    case 'export': exportCsv(); break;
+    case 'clear':
+      if(S.orders.length && confirm('確定清除這支手機上的全部訂單？清除前請先匯出。')){ S.orders=[]; S.seq=0; save(); render(); }
+      break;
+  }
+});
+$('btnStaff').addEventListener('click', ()=>{
+  if(S.cart.length && !confirm('目前有未結帳的商品，切換經手人會保留它們。確定切換？')) return;
+  screen='staff'; render();
+});
+$('btnRecords').addEventListener('click', ()=>{ screen = screen==='records' ? 'shop' : 'records'; render(); window.scrollTo(0,0); });
+
+render();
+</script>
+</body>
+</html>
