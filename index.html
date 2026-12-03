@@ -180,7 +180,7 @@ const PRODUCTS = [
   {no:19, name:'天韻帽T', price:1000, tax:TAXED, colors:['白','灰','黑','藍'], sizes:['S','M','L','XL']},
   {no:20, name:'荊棘冠冕厚磅潮T', price:980, tax:TAXED, colors:['燕麥','松茸','黑'], sizes:['S','M','L','XL']},
   {no:21, name:'睡夢鄉親子有聲故事機', sub:'俏皮粉', price:2800, tax:TAXED},
-  {no:22, name:'天韻NFC音樂擴香瓶', sub:'150ml', price:680, tax:TAXED},
+  {no:22, name:'天韻NFC音樂擴香瓶', sub:'150ml', price:680, tax:TAXED, colors:['眼光','野地的花','信心的旅途'], optLabel:'香味'},
 ];
 /* 組合價：A 群任一 + B 群任一 = BUNDLE_PRICE。結帳時依總件數自動配對（優先省最多的）。
    紙本上的組合列（9+11、9+12、10+11、10+12）排在 #12 後面。 */
@@ -410,14 +410,14 @@ function renderDlg(){
       variant = `
         ${have.length?`<div class="lbl">已選（點一下可修改）</div><div class="opts">${have.map(x=>
           `<button class="opt ${x.color===dlg.color&&x.size===dlg.size?'sel':''}" data-pick="${esc(x.color)}|${esc(x.size)}">${esc(x.color)}${x.size?' / '+esc(x.size):''} ×${x.qty}</button>`).join('')}</div>`:''}
-        <div class="lbl">顏色</div>
+        <div class="lbl">${p.optLabel||'顏色'}</div>
         <div class="opts">${p.colors.map(x=>`<button class="opt ${dlg.color===x?'sel':''} ${hasColor(x)&&dlg.color!==x?'have':''}" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div>
         ${p.sizes?`<div class="lbl">尺寸</div>
         <div class="opts">${p.sizes.map(x=>`<button class="opt ${dlg.size===x?'sel':''} ${hasSize(x)&&dlg.size!==x?'have':''}" data-size="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}`;
     }
   }
   let okLabel, note = '';
-  if(!ready){ okLabel = P[dlg.no].sizes ? '先選顏色和尺寸' : '先選顏色'; }
+  if(!ready){ const o = P[dlg.no].optLabel||'顏色'; okLabel = P[dlg.no].sizes ? `先選${o}和尺寸` : `先選${o}`; }
   else if(dlg.qty===0){ okLabel = existing ? '從清單移除' : '確定'; note = existing ? '設為 0 會從清單移除' : ''; }
   else { okLabel = `確定　${money(price*dlg.qty)}`; if(existing && existing!==dlg.qty) note = `原本 ${existing} 件`; }
   $('sheet').innerHTML = `
