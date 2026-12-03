@@ -1,0 +1,258 @@
+/**
+ * 聖誕銷售 庫存後台（Google Apps Script）
+ *
+ * 貼到「2026聖誕庫存」試算表的 擴充功能 → Apps Script，部署成網頁應用程式。
+ * 試算表要有兩個分頁：「庫存」「訂單明細」（用 2026聖誕庫存_上傳用.xlsx 上傳即可）。
+ *
+ * 所有會改庫存的動作都在同一把鎖裡做，多台手機同時送單也不會超賣。
+ */
+
+const SHEET_STOCK = '庫存';
+const SHEET_ORDERS = '訂單明細';
+const HOLD_MINUTES = 10;           // 按「結帳」後暫留庫存的時間
+const PROP_HOLDS = 'holds';
+
+/* ===== 入口 ===== */
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  try {
+    if (p.action === 'stock') return json_({ ok: true, stock: stockView_() });
+    return json_({ ok: true, msg: '聖誕銷售庫存後台運作中' });
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: '格式錯誤' }); }
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(25000);
+  } catch (err) {
+    return json_({ ok: false, error: '後台忙碌，請再按一次' });
+  }
+  try {
+    let res;
+    switch (req.action) {
+      case 'hold':    res = hold_(req); break;
+      case 'release': res = release_(req); break;
+      case 'commit':  res = commit_(req); break;
+      case 'void':    res = void_(req); break;
+      default:        res = { ok: false, error: '未知動作' };
+    }
+    SpreadsheetApp.flush();
+    res.stock = stockView_();
+    return json_(res);
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ===== 庫存表 ===== */
+// App 用的 key：「App編號|規格|尺寸」，例如 "13|黑|M"、"9||"
+const appKey_ = (no, spec, size) => `${no}|${spec || ''}|${size || ''}`;
+
+function readStock_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_STOCK);
+  if (!sh) throw new Error('找不到「庫存」分頁');
+  const values = sh.getDataRange().getValues();
+  const head = values[0].map(String);
+  const col = name => {
+    const i = head.indexOf(name);
+    if (i < 0) throw new Error(`「庫存」分頁缺少欄位：${name}`);
+    return i;
+  };
+  const C = { sku: col('產品編號'), name: col('產品名稱'), no: col('App編號'), spec: col('規格'),
+              size: col('尺寸'), total: col('下貨'), sold: col('已售') };
+  const rows = [];
+  for (let r = 1; r < values.length; r++) {
+    const v = values[r];
+    const sku = String(v[C.sku]).trim();
+    const no = v[C.no];
+    if (!sku || no === '' || isNaN(Number(no))) continue; // 合計、說明等列跳過
+    rows.push({ r: r + 1, sku, name: v[C.name], key: appKey_(Number(no), String(v[C.spec]).trim(), String(v[C.size]).trim()),
+                total: Number(v[C.total]) || 0, sold: Number(v[C.sold]) || 0 });
+  }
+  return { sh, rows, soldCol: C.sold + 1,
+           byKey: Object.fromEntries(rows.map(x => [x.key, x])),
+           bySku: Object.fromEntries(rows.map(x => [x.sku, x])) };
+}
+
+function writeSold_(st) {
+  // 一次寫整欄（逐格寫太慢）；非商品列（合計等）保持原值
+  const last = Math.max(...st.rows.map(x => x.r));
+  const rng = st.sh.getRange(2, st.soldCol, last - 1, 1);
+  const vals = rng.getValues();
+  st.rows.forEach(x => { vals[x.r - 2][0] = x.sold; });
+  rng.setValues(vals);
+}
+
+/* ===== 暫留 ===== */
+function loadHolds_() {
+  const raw = PropertiesService.getScriptProperties().getProperty(PROP_HOLDS);
+  const holds = raw ? JSON.parse(raw) : {};
+  const now = Date.now();
+  Object.keys(holds).forEach(id => { if (holds[id].exp < now) delete holds[id]; });
+  return holds;
+}
+function saveHolds_(holds) {
+  PropertiesService.getScriptProperties().setProperty(PROP_HOLDS, JSON.stringify(holds));
+}
+function heldQty_(holds, exceptId) {
+  const q = {};
+  Object.keys(holds).forEach(id => {
+    if (id === exceptId) return;
+    Object.entries(holds[id].items).forEach(([k, n]) => { q[k] = (q[k] || 0) + n; });
+  });
+  return q;
+}
+
+// 各規格「可賣」＝ 下貨 − 已售 − 別人暫留
+function stockView_() {
+  const st = readStock_();
+  const held = heldQty_(loadHolds_());
+  const out = {};
+  st.rows.forEach(x => { out[x.key] = { avail: x.total - x.sold - (held[x.key] || 0), held: held[x.key] || 0 }; });
+  return out;
+}
+
+// items: [{k, q}] → 合併成 {k: q}
+function sumItems_(items) {
+  const m = {};
+  (items || []).forEach(it => { if (it.q > 0) m[it.k] = (m[it.k] || 0) + Number(it.q); });
+  return m;
+}
+
+function shortage_(st, holds, want, exceptId) {
+  const held = heldQty_(holds, exceptId);
+  const short = [];
+  Object.entries(want).forEach(([k, q]) => {
+    const x = st.byKey[k];
+    const avail = x ? x.total - x.sold - (held[k] || 0) : 0;
+    if (q > avail) short.push({ k, want: q, avail: Math.max(0, avail), missing: !x });
+  });
+  return short;
+}
+
+function hold_(req) {
+  const st = readStock_();
+  const holds = loadHolds_();
+  if (req.holdId) delete holds[req.holdId];         // 購物車變了，舊的暫留先放掉
+  const want = sumItems_(req.items);
+  const short = shortage_(st, holds, want, null);
+  if (short.length) { saveHolds_(holds); return { ok: false, short }; }
+  const id = Utilities.getUuid();
+  const exp = Date.now() + HOLD_MINUTES * 60000;
+  holds[id] = { exp, staff: req.staff || '', items: want };
+  saveHolds_(holds);
+  return { ok: true, holdId: id, exp };
+}
+
+function release_(req) {
+  const holds = loadHolds_();
+  if (req.holdId) delete holds[req.holdId];
+  saveHolds_(holds);
+  return { ok: true };
+}
+
+/* ===== 送單 ===== */
+function commit_(req) {
+  const o = req.order;
+  if (!o || !o.lines || !o.lines.length) return { ok: false, error: '訂單是空的' };
+  const osh = SpreadsheetApp.getActive().getSheetByName(SHEET_ORDERS);
+  if (!osh) throw new Error('找不到「訂單明細」分頁');
+
+  // 同一筆重送（網路逾時後重試）：直接回傳原本的單號，不重複扣庫存
+  if (req.clientId) {
+    const hit = osh.getRange('R:R').createTextFinder(req.clientId).matchEntireCell(true).findNext();
+    if (hit) return { ok: true, no: osh.getRange(hit.getRow(), 1).getValue(), dup: true };
+  }
+
+  const st = readStock_();
+  const holds = loadHolds_();
+  const want = {};
+  o.lines.forEach(l => Object.entries(sumItems_(l.items)).forEach(([k, q]) => { want[k] = (want[k] || 0) + q; }));
+  const short = shortage_(st, holds, want, req.holdId);
+  if (short.length && !req.force) return { ok: false, short };
+
+  // 扣庫存
+  Object.entries(want).forEach(([k, q]) => { if (st.byKey[k]) st.byKey[k].sold += q; });
+  writeSold_(st);
+  if (req.holdId) { delete holds[req.holdId]; saveHolds_(holds); }
+
+  // 單號：經手人字首-流水號（後台統一編，多台手機不會撞號）
+  const props = PropertiesService.getScriptProperties();
+  const ini = String(o.staff || '?').charAt(0).toUpperCase();
+  const seq = Number(props.getProperty('seq_' + ini) || 0) + 1;
+  props.setProperty('seq_' + ini, String(seq));
+  const no = `${ini}-${String(seq).padStart(3, '0')}`;
+
+  const notes = [];
+  if (req.offline) notes.push('離線補登');
+  if (short.length) notes.push('超賣：' + short.map(s => {
+    const x = st.byKey[s.k];
+    return `${x ? `${x.sku} ${x.name}` : `無此規格 ${s.k}`} 要${s.want}剩${s.avail}`;
+  }).join('；'));
+  const rows = o.lines.map((l, i) => [
+    no, o.date, o.time, o.staff, l.no, l.name, l.spec, l.qty, l.price, l.subtotal, l.tax + '稅',
+    (l.items || []).map(it => (st.byKey[it.k] || {}).sku || ('?' + it.k)).join('+'),
+    i === 0 ? o.taxed : '', i === 0 ? o.free : '', i === 0 ? o.total : '',
+    '有效', i === 0 ? notes.join('；') : '', i === 0 ? (req.clientId || '') : ''
+  ]);
+  osh.getRange(osh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  return { ok: true, no, warn: short };
+}
+
+/* ===== 作廢：庫存加回去，紀錄保留 ===== */
+function void_(req) {
+  const osh = SpreadsheetApp.getActive().getSheetByName(SHEET_ORDERS);
+  const values = osh.getDataRange().getValues();
+  const st = readStock_();
+  let found = 0;
+  for (let r = 1; r < values.length; r++) {
+    const v = values[r];
+    if (String(v[0]) !== String(req.no) || v[15] !== '有效') continue;
+    String(v[11]).split('+').forEach(sku => { const x = st.bySku[sku]; if (x) x.sold -= Number(v[7]) || 0; });
+    osh.getRange(r + 1, 16).setValue('作廢');
+    if (!found) osh.getRange(r + 1, 17).setValue([v[16], `作廢 by ${req.staff || ''}`].filter(String).join('；'));
+    found++;
+  }
+  if (!found) return { ok: false, error: `找不到有效訂單 ${req.no}` };
+  writeSold_(st);
+  return { ok: true };
+}
+
+/* ===== 試算表選單：手動修正時使用 ===== */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('聖誕庫存')
+    .addItem('依訂單明細重新計算「已售」', 'recalcSold')
+    .addItem('清除所有暫留', 'clearHolds')
+    .addToUi();
+}
+
+function recalcSold() {
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    const st = readStock_();
+    st.rows.forEach(x => { x.sold = 0; });
+    const values = SpreadsheetApp.getActive().getSheetByName(SHEET_ORDERS).getDataRange().getValues();
+    for (let r = 1; r < values.length; r++) {
+      if (values[r][15] !== '有效') continue;
+      String(values[r][11]).split('+').forEach(sku => { const x = st.bySku[sku]; if (x) x.sold += Number(values[r][7]) || 0; });
+    }
+    writeSold_(st);
+  } finally { lock.releaseLock(); }
+  SpreadsheetApp.getUi().alert('已依訂單明細重新計算「已售」。');
+}
+
+function clearHolds() {
+  PropertiesService.getScriptProperties().deleteProperty(PROP_HOLDS);
+  SpreadsheetApp.getUi().alert('已清除所有暫留。');
+}
