@@ -234,7 +234,40 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('聖誕庫存')
     .addItem('依訂單明細重新計算「已售」', 'recalcSold')
     .addItem('清除所有暫留', 'clearHolds')
+    .addSeparator()
+    .addItem('活動前重置（清除測試資料）', 'resetForEvent')
     .addToUi();
+}
+
+// 清掉所有訂單、已售歸零、清暫留、單號從 001 重新開始。下貨數量不動。
+function resetForEvent() {
+  const ui = SpreadsheetApp.getUi();
+  const ans = ui.prompt('活動前重置',
+    '會刪除「訂單明細」的所有訂單、把「已售」歸零、清除暫留，單號從 001 重新開始。\n' +
+    '「下貨」數量不會動。活動開始後請勿使用！\n\n確定要重置，請輸入「重置」兩個字：',
+    ui.ButtonSet.OK_CANCEL);
+  if (ans.getSelectedButton() !== ui.Button.OK || ans.getResponseText().trim() !== '重置') {
+    ui.alert('已取消，沒有任何變更。');
+    return;
+  }
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  let n = 0;
+  try {
+    const osh = SpreadsheetApp.getActive().getSheetByName(SHEET_ORDERS);
+    const last = osh.getLastRow();
+    if (last > 1) {
+      n = new Set(osh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]))).size;
+      osh.getRange(2, 1, last - 1, osh.getLastColumn()).clearContent(); // 不用 deleteRows：凍結列以下不能全刪
+    }
+    const st = readStock_();
+    st.rows.forEach(x => { x.sold = 0; });
+    writeSold_(st);
+    const props = PropertiesService.getScriptProperties();
+    Object.keys(props.getProperties()).forEach(k => {
+      if (k === PROP_HOLDS || k.indexOf('seq_') === 0) props.deleteProperty(k);
+    });
+  } finally { lock.releaseLock(); }
+  ui.alert(`重置完成：刪除 ${n} 筆訂單，已售歸零，單號從 001 開始。\n\n記得每台手機也要進「紀錄 → 清除全部」。`);
 }
 
 function recalcSold() {
