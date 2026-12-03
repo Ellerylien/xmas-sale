@@ -135,7 +135,10 @@ main{flex:1;padding:12px 16px 120px}
 .tile .left{font-size:10px;font-weight:600;color:var(--accent);line-height:1.2}
 .tile.low .tt{-webkit-line-clamp:1}
 .opt:disabled{opacity:.35;text-decoration:line-through;cursor:default}
-.opt small{font-size:11px;color:var(--accent);margin-left:4px;font-weight:500}
+.opt small{font-size:11px;color:var(--muted);margin-left:4px;font-weight:500}
+.opt small.low{color:var(--accent)}
+.dlg-stock{font-size:14px;color:var(--muted);margin-top:2px}
+.dlg-stock.low{color:var(--accent);font-weight:600}
 .sbtn:disabled{opacity:.3}
 .dlg-note.warn{color:var(--accent)}
 .stock{border-radius:var(--radius);padding:10px 12px;margin:0 0 10px;font-size:14px;line-height:1.5}
@@ -504,6 +507,17 @@ function dlgOk(){
   dlg = null; render();
 }
 
+function dlgStock(){ // 數量視窗標題下的庫存（含購物車裡已放的）
+  if(!useStock()) return '';
+  let n, txt;
+  if(dlg.combo){
+    const ns = dlg.combo.map(x=>avail(itemKey(x)));
+    n = Math.min(...ns); txt = dlg.combo.map((x,i)=>`#${x} 庫存 ${ns[i]}`).join('　');
+  } else if(!dlgReady()){ n = productAvail(dlg.no); txt = `全部規格共 ${n} 件`; }
+  else { n = avail(dlgEntry().key); txt = n ? `庫存 ${n} 件` : '這個規格已售完'; }
+  return `<div class="dlg-stock ${n<=3?'low':''}">${txt}</div>`;
+}
+
 function renderDlg(){
   $('mask').classList.toggle('hidden', !dlg);
   if(!dlg) return;
@@ -513,17 +527,17 @@ function renderDlg(){
   if(dlg.combo){
     const [a,b] = dlg.combo;
     price = BUNDLE_PRICE;
-    head = `<div class="dlg-no combo">${a}+${b}</div><div><div class="dlg-nm">${esc(P[a].name)} + ${esc(P[b].name)}</div><div class="dlg-pr">組合價 ${money(price)}</div></div>`;
+    head = `<div class="dlg-no combo">${a}+${b}</div><div><div class="dlg-nm">${esc(P[a].name)} + ${esc(P[b].name)}</div><div class="dlg-pr">組合價 ${money(price)}</div>${dlgStock()}</div>`;
   } else {
     const p = P[dlg.no];
     price = p.price;
-    head = `<div class="dlg-no">${p.no}</div><div><div class="dlg-nm">${esc(p.name)}</div><div class="dlg-pr">${money(price)}${p.sub?'　'+esc(p.sub):''}${p.tax===FREE?'　免稅':''}</div></div>`;
+    head = `<div class="dlg-no">${p.no}</div><div><div class="dlg-nm">${esc(p.name)}</div><div class="dlg-pr">${money(price)}${p.sub?'　'+esc(p.sub):''}${p.tax===FREE?'　免稅':''}</div>${dlgStock()}</div>`;
     if(p.colors){
       const have = S.cart.filter(x=>!x.combo && x.no===p.no);
       const hasColor = c => have.some(x=>x.color===c);
       const hasSize  = s => have.some(x=>x.color===dlg.color && x.size===s);
       const st = useStock();
-      const leftTag = n => st && n>0 && n<=3 ? `<small>剩${n}</small>` : '';
+      const leftTag = n => st && n>0 ? `<small class="${n<=3?'low':''}">剩${n}</small>` : '';
       variant = `
         ${have.length?`<div class="lbl">已選（點一下可修改）</div><div class="opts">${have.map(x=>
           `<button class="opt ${x.color===dlg.color&&x.size===dlg.size?'sel':''}" data-pick="${esc(x.color)}|${esc(x.size)}">${esc(x.color)}${x.size?' / '+esc(x.size):''} ×${x.qty}</button>`).join('')}</div>`:''}
