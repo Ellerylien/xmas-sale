@@ -177,13 +177,19 @@ function commit_(req) {
 
   const st = readStock_();
   const holds = loadHolds_();
+  // 各規格淨數量：一般售出是正數；退換貨時，客人退回的商品是負數（加回庫存）
+  const net = {};
+  o.lines.forEach(l => (l.items || []).forEach(it => {
+    const q = Number(it.q) || 0;
+    if (q) net[it.k] = (net[it.k] || 0) + q;
+  }));
   const want = {};
-  o.lines.forEach(l => Object.entries(sumItems_(l.items)).forEach(([k, q]) => { want[k] = (want[k] || 0) + q; }));
+  Object.entries(net).forEach(([k, q]) => { if (q > 0) want[k] = q; });
   const short = shortage_(st, holds, want, req.holdId);
   if (short.length && !req.force) return { ok: false, short };
 
-  // 扣庫存
-  Object.entries(want).forEach(([k, q]) => { if (st.byKey[k]) st.byKey[k].sold += q; });
+  // 扣庫存（退回的加回去）
+  Object.entries(net).forEach(([k, q]) => { if (st.byKey[k]) st.byKey[k].sold += q; });
   writeSold_(st);
   if (req.holdId) { delete holds[req.holdId]; saveHolds_(holds); }
 
@@ -195,7 +201,10 @@ function commit_(req) {
   const no = `${ini}-${String(seq).padStart(3, '0')}`;
 
   const notes = [];
+  if (o.ret) notes.push('退換貨' + (o.from ? `（原單 ${o.from}）` : ''));
   if (req.offline) notes.push('離線補登');
+  const over = Object.keys(net).filter(k => net[k] < 0 && st.byKey[k] && st.byKey[k].sold < 0);
+  if (over.length) notes.push('退回多於已售：' + over.map(k => st.byKey[k].sku).join('、'));
   if (short.length) notes.push('超賣：' + short.map(s => {
     const x = st.byKey[s.k];
     return `${x ? `${x.sku} ${x.name}` : `無此規格 ${s.k}`} 要${s.want}剩${s.avail}`;
