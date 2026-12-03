@@ -163,23 +163,33 @@ main{flex:1;padding:12px 16px 120px}
 
 /* 退換貨 */
 header.ret{background:var(--accent-soft)}
-.retbar{background:var(--card);border:1px solid var(--accent);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px}
-.retbar .rt{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.retbar .rt b{color:var(--accent)}
-.retbar .rt button{font-size:14px;color:var(--muted);text-decoration:underline}
-.retbar .hint{margin:8px 0 0}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.seg button{border:1px solid var(--line);border-radius:10px;padding:10px 6px;font-size:15px;background:var(--bg)}
-.seg button.sel{border:2px solid var(--accent);padding:9px 5px;background:var(--accent-soft);font-weight:600}
-.seg .n{display:inline-block;min-width:20px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;padding:0 6px;margin-left:4px}
+.retentry{flex:none;display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--accent);color:var(--accent);
+  background:var(--card);border-radius:999px;padding:8px 14px;font-size:16px;font-weight:600}
+.retentry:active{background:var(--accent-soft)}
+.retbar{background:var(--card);border:1.5px solid var(--accent);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
+.retbar .rt{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.retbar .rt b{color:var(--accent);font-size:19px;display:inline-flex;align-items:center;gap:6px}
+.retbar .rt button{font-size:15px;color:var(--muted);text-decoration:underline}
+.retbar .hint{margin:10px 0 0;font-size:15px;color:var(--text)}
+.retbar .hint b{color:var(--accent)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{border:1px solid var(--line);border-radius:12px;padding:14px 6px;font-size:17px;background:var(--bg);
+  display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button.sel{border:2px solid var(--accent);padding:13px 5px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+.seg .n{display:inline-block;min-width:22px;line-height:22px;border-radius:11px;background:var(--accent);color:#fff;font-size:14px;padding:0 6px}
+.sect.big{font-size:16px;color:var(--text);font-weight:600;display:flex;align-items:center;gap:6px;margin-top:18px}
+.sect.big svg{color:var(--accent)}
 .lines.ret .lno{background:var(--accent)}
 .lines.ret .sub{color:var(--accent)}
-#retFromBox{display:block;margin-top:14px;font-size:13px;color:var(--muted)}
+.tile.no{opacity:.35;background:var(--bg)}
+#retFromBox{display:block;margin-top:14px;font-size:15px;color:var(--muted)}
 #retFrom{display:block;width:100%;margin-top:6px;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);
   border-radius:10px;background:var(--card);color:var(--text)}
 .tag.ret{background:var(--accent-soft);color:var(--accent)}
-.order .btns{display:flex;gap:16px}
-.btn.wide{display:block;width:100%;margin-bottom:14px}
+.order .btns{display:flex;align-items:center;gap:16px}
+.order .rtb{display:inline-flex;align-items:center;gap:4px;font-size:15px;color:var(--accent);font-weight:500}
+.btn.wide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:14px;padding:14px;
+  font-size:17px;font-weight:600;color:var(--accent);border:1.5px solid var(--accent)}
 </style>
 </head>
 <body>
@@ -262,6 +272,12 @@ function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(S)); }catch
 const $ = id => document.getElementById(id);
 const money = n => (n<0?'−$':'$') + Math.abs(n).toLocaleString('en-US');
 const settle = d => d<0 ? `退給客人 ${money(-d)}` : d>0 ? `向客人收 ${money(d)}` : '等價交換，不用找錢';
+const ICONS = {
+  swap:'<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',        // 退換貨
+  back:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', // 客人退回
+  give:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>', // 換給客人
+};
+const icon = (n, s=20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 /* ===== 購物車：每個編號（或規格、組合）記「總共幾件」 ===== */
@@ -313,6 +329,36 @@ function startReturn(from=''){
   screen = 'shop'; save(); render(); window.scrollTo(0,0);
 }
 function endReturn(){ S.retMode = false; S.ret = []; S.cart = []; S.side = 'out'; S.retFrom = ''; }
+
+/* 換貨規則：換出的商品要跟退回的「同價、同稅別」，件數不能多於退回的（多退的部分就退錢）
+   以結帳行為單位比對，所以組合（$2,000）只能換組合，單買 11 可以換 12（都是 $950 應稅） */
+const slot = (price, tax) => `${price}|${tax}`;
+const slotLabel = s => { const [price, tax] = s.split('|'); return `${money(+price)} ${tax===FREE?'免稅':'應稅'}`; };
+function slotCount(lines){ const m = {}; lines.forEach(l=>{ const s = slot(l.price, l.tax); m[s] = (m[s]||0) + l.qty; }); return m; }
+function exchangeIssues(c, r){ // 換出多於退回的價位
+  const rs = slotCount(r.lines), os = slotCount(c.lines);
+  return Object.keys(os).filter(s=>os[s] > (rs[s]||0)).map(s=>({s, want:os[s], have:rs[s]||0}));
+}
+function exLeft(){ // 各價位還能換幾件
+  const rs = slotCount(compute(S.ret).lines), os = slotCount(compute(S.cart).lines);
+  return Object.fromEntries(Object.keys(rs).map(s=>[s, rs[s]-(os[s]||0)]));
+}
+const exSide = () => S.retMode && S.side==='out';
+function exAllowed(no){ // 換出時這個編號能不能點
+  const rs = slotCount(compute(S.ret).lines), p = P[no];
+  return !!rs[slot(p.price, p.tax)] || (isBundleNo(no) && !!rs[slot(BUNDLE_PRICE, TAXED)]);
+}
+const comboAllowed = () => !!slotCount(compute(S.ret).lines)[slot(BUNDLE_PRICE, TAXED)];
+function exLimit(){ // 數量視窗：換出件數上限（組合相關的編號由結帳頁檢查）
+  if(!exSide() || dlg.combo || isBundleNo(dlg.no)) return 99;
+  const p = P[dlg.no], s = slot(p.price, p.tax);
+  const rs = slotCount(compute(S.ret).lines), os = slotCount(compute(S.cart).lines);
+  return Math.max(0, (rs[s]||0) - ((os[s]||0) - entryQty(dlgEntry().key)));
+}
+function exBlockedMsg(){
+  const ks = Object.keys(slotCount(compute(S.ret).lines));
+  return `換貨只能換同價、同稅別的商品（${ks.map(slotLabel).join('、')}）`;
+}
 
 /* ===== 庫存：key 跟購物車一樣是「編號|規格|尺寸」，組合拆成兩個商品 ===== */
 const useStock = () => !!(API_URL && STOCK);
@@ -425,29 +471,37 @@ function renderShop(){
     const pa = productAvail(p.no);
     const left = pa - stockKeys(p.no).reduce((a,k)=>a+(used[k]||0),0);
     const out = stockOn() && pa<=0 && !q;
-    const lefttag = stockOn() && !out && left>0 && left<=3 ? `<div class="left">剩${left}</div>` : '';
-    return `<div class="tile ${q?'on':''} ${p.colors?'var':''} ${out?'out':''} ${lefttag?'low':''}" data-open="${p.no}" role="button">
-      <div class="tn">${p.no}</div><div class="tt">${out?'售完':esc(p.name)}</div>${q?`<div class="badge">${q}</div>`:''}${lefttag}</div>`;
+    const no = !out && !q && exSide() && !exAllowed(p.no); // 換貨時不同價、不同稅別
+    const lefttag = stockOn() && !out && !no && left>0 && left<=3 ? `<div class="left">剩${left}</div>` : '';
+    return `<div class="tile ${q?'on':''} ${p.colors?'var':''} ${out?'out':''} ${no?'no':''} ${lefttag?'low':''}" data-open="${p.no}" role="button">
+      <div class="tn">${p.no}</div><div class="tt">${out?'售完':no?'不同價':esc(p.name)}</div>${q?`<div class="badge">${q}</div>`:''}${lefttag}</div>`;
   }).join('');
   let combos = '';
   for(const a of BUNDLE_A) for(const b of BUNDLE_B){
     const n = entryQty(comboKey(a,b));
     const out = stockOn() && !n && (avail(itemKey(a))<=0 || avail(itemKey(b))<=0);
-    combos += `<div class="tile combo ${n?'on':''} ${out?'out':''}" data-combo="${a},${b}" role="button">
-      <div class="tn">${a}+${b}</div><div class="tt">${out?'售完':`組合 ${money(BUNDLE_PRICE)}`}</div>${n?`<div class="badge">${n}</div>`:''}</div>`;
+    const no = !out && !n && exSide() && !comboAllowed();
+    combos += `<div class="tile combo ${n?'on':''} ${out?'out':''} ${no?'no':''}" data-combo="${a},${b}" role="button">
+      <div class="tn">${a}+${b}</div><div class="tt">${out?'售完':no?'不同價':`組合 ${money(BUNDLE_PRICE)}`}</div>${n?`<div class="badge">${n}</div>`:''}</div>`;
   }
   const rn = compute(S.ret).count, on = compute(S.cart).count;
+  let exHint = '';
+  if(S.retMode && S.side==='out'){
+    const left = Object.entries(exLeft());
+    exHint = !left.length ? '先在「① 客人退回」點退回的商品'
+      : `只能換<b>同價、同稅別</b>的商品，可換：${left.map(([s,n])=>`${slotLabel(s)} ${Math.max(0,n)} 件`).join('、')}。只退不換就跳過這步`;
+  }
   const retbar = !S.retMode ? '' : `
     <div class="retbar">
-      <div class="rt"><b>↩ 退換貨中</b><button data-act="retcancel">取消退換貨</button></div>
+      <div class="rt"><b>${icon('swap',22)}退換貨</b><button data-act="retcancel">取消退換貨</button></div>
       <div class="seg">
-        <button class="${S.side==='ret'?'sel':''}" data-side="ret">① 客人退回${rn?`<span class="n">${rn}</span>`:''}</button>
-        <button class="${S.side==='out'?'sel':''}" data-side="out">② 換給客人${on?`<span class="n">${on}</span>`:''}</button>
+        <button class="${S.side==='ret'?'sel':''}" data-side="ret">${icon('back')}① 客人退回${rn?`<span class="n">${rn}</span>`:''}</button>
+        <button class="${S.side==='out'?'sel':''}" data-side="out">${icon('give')}② 換給客人${on?`<span class="n">${on}</span>`:''}</button>
       </div>
-      <div class="hint">${S.side==='ret' ? '點客人拿回來的商品，選好規格和數量' : '點要換給客人的商品（會檢查庫存）；只退不換就跳過這步'}</div>
+      <div class="hint">${S.side==='ret' ? '點客人拿回來的商品，選好規格和數量' : exHint}</div>
     </div>`;
   $('s-shop').innerHTML = `${retbar}
-    <div class="hint" style="display:flex;justify-content:space-between;gap:8px"><span>點編號設定數量${stockHint()}</span>${S.retMode?'':'<button class="del" data-act="ret" style="flex:none">↩ 退換貨</button>'}</div>
+    <div class="hint" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>點編號設定數量${stockHint()}</span>${S.retMode?'':`<button class="retentry" data-act="ret">${icon('swap',18)}退換貨</button>`}</div>
     <div class="tiles">${tiles}</div>
     <div class="sect">組合價（9或10 + 11或12；分開點也會自動套用）</div>
     <div class="tiles combos">${combos}</div>`;
@@ -473,13 +527,17 @@ function renderCheckout(c, r){
   if(r){ // 退換貨
     if(!r.lines.length){ screen='shop'; return render(); }
     const diff = c.total - r.total;
+    const bad = exchangeIssues(c, r);
+    const badKeys = c.lines.filter(l=>bad.some(b=>b.s===slot(l.price,l.tax))).flatMap(l=>l.items.map(it=>it.k));
+    const badBox = !bad.length ? '' : `<div class="stock bad"><b>換貨只能換同價、同稅別的商品，請修改紅色的品項：</b><br>${bad.map(b=>
+      `${slotLabel(b.s)}：換出 ${b.want} 件，退回只有 ${b.have} 件`).join('<br>')}</div>`;
     $('s-checkout').innerHTML = `
       <button class="back" data-go="shop">‹ 回上一步修改</button>
-      ${stockBox()}
-      <div class="sect">① 客人退回（完成後加回庫存）</div>
+      ${badBox || stockBox()}
+      <div class="sect big">${icon('back')}① 客人退回（完成後加回庫存）</div>
       ${linesHtml(r.lines, 'ret')}
-      <div class="sect">② 換給客人${c.lines.length?'':'：無（只退貨）'}</div>
-      ${c.lines.length ? linesHtml(c.lines, 'out', shortKeys) : ''}
+      <div class="sect big">${icon('give')}② 換給客人${c.lines.length?'':'：無（只退貨）'}</div>
+      ${c.lines.length ? linesHtml(c.lines, 'out', [...shortKeys, ...badKeys]) : ''}
       <div class="edit-hint">要改數量，點那一行；按垃圾桶整行移除</div>
       <div class="sum">
         <div class="r"><span>退回商品</span><b>${money(-r.total)}</b></div>
@@ -527,7 +585,7 @@ function renderRecords(){
       <div class="stat"><div class="k">應稅</div><div class="v">${money(sum('taxed'))}</div></div>
       <div class="stat"><div class="k">免稅</div><div class="v">${money(sum('free'))}</div></div>
     </div>
-    <button class="btn wide" data-act="ret">${S.retMode ? '↩ 繼續退換貨' : '↩ 退貨 / 換貨'}</button>
+    <button class="btn wide" data-act="ret">${icon('swap')}${S.retMode ? '繼續退換貨' : '退貨 / 換貨'}</button>
     <div class="actions">
       <button class="btn primary" data-act="export">匯出 Excel (CSV)</button>
       <button class="btn danger" data-act="clear">清除全部</button>
@@ -538,7 +596,7 @@ function renderRecords(){
       const del = x.sync==='void' ? ''
         : x.sync==='ok' ? `<button class="del" data-void="${esc(x.no)}">作廢這筆</button>`
         : `<button class="del" data-del="${esc(x.no)}">刪除這筆</button>`;
-      const rt = x.sync!=='void' && !x.ret ? `<button class="del" data-retfrom="${esc(x.no)}">退換貨</button>` : '';
+      const rt = x.sync!=='void' && !x.ret ? `<button class="rtb" data-retfrom="${esc(x.no)}">${icon('swap',16)}退換貨</button>` : '';
       return `
       <div class="order ${x.sync==='void'?'void':''}">
         <div class="top"><span class="no">${esc(x.no)}${tag}</span><span class="when">${esc(x.time)} · ${esc(x.staff)}</span></div>
@@ -562,9 +620,9 @@ function renderBar(c, r){
   } else if(screen==='checkout'){
     bar.classList.remove('hidden');
     btn.dataset.act = 'done';
-    const st = !API_URL || (r && !c.count) ? 'ok' : chk.state;
-    btn.disabled = busy || st==='short' || st==='checking' || st==='idle';
-    const label = busy ? '送出中…' : st==='short' ? '缺貨，請先修改' : (st==='checking'||st==='idle') ? '確認庫存中…' : r ? '✓ 完成退換貨' : '✓ 完成，下一位';
+    const st = r && exchangeIssues(c, r).length ? 'bad' : !API_URL || (r && !c.count) ? 'ok' : chk.state;
+    btn.disabled = busy || st==='bad' || st==='short' || st==='checking' || st==='idle';
+    const label = busy ? '送出中…' : st==='bad' ? '換貨價格不符，請修改' : st==='short' ? '缺貨，請先修改' : (st==='checking'||st==='idle') ? '確認庫存中…' : r ? '✓ 完成退換貨' : '✓ 完成，下一位';
     btn.innerHTML = `<span>${label}</span><span class="amt">${r ? settle(c.total - r.total).replace('，不用找錢','') : money(c.total)}</span>`;
   } else bar.classList.add('hidden');
 }
@@ -573,6 +631,7 @@ function renderBar(c, r){
 function openItem(no, color='', size=''){
   const p = P[no];
   if(stockOn() && productAvail(no)<=0 && !tileQty(no)){ toast(`#${no} 已售完`); return; }
+  if(exSide() && !exAllowed(no) && !tileQty(no)){ toast(exBlockedMsg()); return; }
   if(p.colors && !color){
     const have = cart().filter(x=>!x.combo && x.no===no);
     if(have.length===1){ color = have[0].color; size = have[0].size; } // 只買過一種規格就直接帶入
@@ -590,11 +649,12 @@ function initQty(){ // 數量帶入這個規格目前的件數；沒買過就 1�
   if(!dlgReady()) return;
   dlg.qty = entryQty(dlgEntry().key) || Math.min(1, dlgMax());
 }
-function dlgMax(){ // 這個規格最多還能放幾件（扣掉購物車其他地方用掉的）
-  if(!stockOn()) return 99;
+function dlgMax(){ // 這個規格最多還能放幾件（扣掉購物車其他地方用掉的；換貨時也不能超過同價退回的件數）
+  const lim = exLimit();
+  if(!stockOn()) return Math.min(99, lim);
   const e = dlgEntry(), u = cartUse(e.key);
   const ks = dlg.combo ? dlg.combo.map(n=>itemKey(n)) : [e.key];
-  return Math.max(0, Math.min(99, ...ks.map(k=>avail(k)-(u[k]||0))));
+  return Math.max(0, Math.min(99, lim, ...ks.map(k=>avail(k)-(u[k]||0))));
 }
 // 規格按鈕：沒庫存就鎖住（購物車已有的除外）
 function colorAvail(p, c){
@@ -669,17 +729,19 @@ function renderDlg(){
     }
   }
   const max = ready ? dlgMax() : 99;
+  const byEx = ready && exLimit() === max && max < 99; // 上限是被「同價退回件數」卡住的
   let okLabel, note = '', warn = false, okOff = !ready;
   if(!ready){ const o = P[dlg.no].optLabel||'顏色'; okLabel = P[dlg.no].sizes ? `先選${o}和尺寸` : `先選${o}`; }
   else if(dlg.qty===0){
-    okLabel = existing ? '從清單移除' : max===0 ? '已售完' : '確定';
-    note = existing ? '設為 0 會從清單移除' : max===0 ? '這個規格已售完' : '';
+    okLabel = existing ? '從清單移除' : max===0 ? (byEx ? '沒有可換的件數' : '已售完') : '確定';
+    note = existing ? '設為 0 會從清單移除' : max===0 ? (byEx ? '同價的退回商品都已經換完了' : '這個規格已售完') : '';
     warn = !existing && max===0; okOff = !existing && max===0;
   }
   else {
     okLabel = `確定　${money(price*dlg.qty)}`;
-    if(dlg.qty > max){ note = `庫存只剩 ${max} 件，請減少數量`; warn = true; okOff = true; }
-    else if(stockOn() && dlg.qty===max) note = existing && existing!==dlg.qty ? `原本 ${existing} 件 · 已到庫存上限` : '已到庫存上限';
+    const cap = byEx ? '已到可換的件數' : '已到庫存上限';
+    if(dlg.qty > max){ note = byEx ? `同價的退回商品只有 ${max} 件，請減少數量` : `庫存只剩 ${max} 件，請減少數量`; warn = true; okOff = true; }
+    else if((stockOn() || byEx) && dlg.qty===max) note = existing && existing!==dlg.qty ? `原本 ${existing} 件 · ${cap}` : cap;
     else if(existing && existing!==dlg.qty) note = `原本 ${existing} 件`;
   }
   $('sheet').innerHTML = `
@@ -720,6 +782,7 @@ async function finish(){
     S.seq++; order.no = `${ini}-${String(S.seq).padStart(3,'0')}`; order.sync = 'local';
     return recordOrder(order);
   }
+  if(r && exchangeIssues(c, r).length){ toast('換貨只能換同價、同稅別的商品，請先修改'); return; }
   if(chk.state==='short'){ toast('有商品庫存不足，請先修改'); return; }
   busy = true; render();
   let res;
@@ -875,6 +938,7 @@ document.addEventListener('click', e=>{
   if(ds.combo){
     const [a,b] = ds.combo.split(',').map(Number);
     if(t.classList.contains('out')){ toast(`${a}+${b} 已售完`); return; }
+    if(t.classList.contains('no')){ toast(exBlockedMsg()); return; }
     openCombo(a,b); return;
   }
   if(ds.edit){ const [no,color,size] = ds.edit.split('|'); openItem(+no, color, size); return; }
