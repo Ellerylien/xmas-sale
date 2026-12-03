@@ -115,6 +115,22 @@ main{flex:1;padding:12px 16px 120px}
 .opts{display:flex;flex-wrap:wrap;gap:8px}
 .opt{border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:56px;font-size:16px}
 .opt.sel{border:2px solid var(--accent);padding:9px 15px;background:var(--accent-soft);font-weight:600}
+.hint-btns{display:flex;gap:6px}
+.pad-disp{display:flex;align-items:baseline;justify-content:center;gap:12px;font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}
+.pad-disp span{min-width:70px;text-align:center;border-bottom:3px solid transparent;padding:0 4px}
+.pad-disp .cur{border-bottom-color:var(--accent)}
+.pad-disp .ph{color:#c9c7c0;font-size:28px}
+.pad-disp .x{min-width:0;color:var(--muted);font-size:28px}
+.pad-prev{text-align:center;color:var(--muted);font-size:14px;min-height:40px;margin:6px 0 10px}
+.pad-prev b{color:var(--text)}
+.pad-prev .err{color:var(--accent)}
+.pad-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pk{height:56px;border:1px solid var(--line);border-radius:12px;font-size:24px;font-weight:600;background:var(--card)}
+.pk:active{background:var(--accent-soft)}
+.pk.fn{background:var(--bg);color:var(--muted)}
+.pad-act{display:flex;gap:8px;margin-top:10px}
+.pad-act .btn{padding:14px;font-size:17px}
+.btn:disabled{opacity:.4}
 .sheet .cancel{display:block;width:100%;margin-top:16px;padding:12px;color:var(--muted)}
 
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ok);color:#fff;
@@ -281,8 +297,9 @@ function renderShop(c){
       <div class="tn">${a}+${b}</div><div class="tt">組合 ${money(BUNDLE_PRICE)}</div>${n?`<div class="badge">${n}</div>`:''}</div>`;
   }
   $('s-shop').innerHTML = `
-    <div class="hint"><span>照表單編號點，點一下 +1</span>
-      <button class="undo" data-act="undo" ${undoStack.length?'':'disabled'}>↶ 復原</button></div>
+    <div class="hint"><span>點編號 +1</span>
+      <span class="hint-btns"><button class="undo" data-act="pad">編號 × 數量</button>
+      <button class="undo" data-act="undo" ${undoStack.length?'':'disabled'}>↶ 復原</button></span></div>
     <div class="tiles">${tiles}</div>
     <div class="sect">組合價（9或10 + 11或12，分開點也會自動套用）</div>
     <div class="tiles">${combos}</div>`;
@@ -349,11 +366,13 @@ function renderBar(c){
 }
 
 function renderSheet(){
-  $('mask').classList.toggle('hidden', !sheet);
+  $('mask').classList.toggle('hidden', !sheet && !pad);
+  if(pad) return renderPad();
   if(!sheet) return;
   const p = P[sheet.no];
+  const q = sheet.qty || 1;
   $('sheet').innerHTML = `
-    <h2>${esc(p.name)}</h2><p class="p">${money(p.price)}　${p.sizes?'選好顏色和尺寸就會加入':'選好顏色就會加入'}</p>
+    <h2>#${p.no} ${esc(p.name)}${q>1?` × ${q}`:''}</h2><p class="p">${money(p.price)}　${p.sizes?'選好顏色和尺寸就會加入':'選好顏色就會加入'}</p>
     <div class="lbl">顏色</div>
     <div class="opts">${p.colors.map(x=>`<button class="opt ${sheet.color===x?'sel':''}" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     ${p.sizes?`<div class="lbl">尺寸</div>
@@ -364,11 +383,53 @@ function renderSheet(){
 function trySheetAdd(){
   const p = P[sheet.no];
   if(sheet.color && (!p.sizes || sheet.size)){
-    const {no,color,size} = sheet; sheet = null;
-    undoStack.push([add(no,color,size||'')]);
+    const {no,color,size,fromPad} = sheet; const q = sheet.qty || 1; sheet = null;
+    const keys = []; for(let i=0;i<q;i++) keys.push(add(no,color,size||''));
+    undoStack.push(keys);
+    if(fromPad) pad = newPad();
     render();
-    toast(`已加入 ${p.name} ${color}${size?' / '+size:''}`);
+    toast(`已加入 #${no} ${p.name} ${color}${size?' / '+size:''}${q>1?' ×'+q:''}`);
   } else render();
+}
+
+/* ===== 編號 × 數量 鍵盤 ===== */
+let pad = null; // {no:'9', qty:'5', stage:'no'|'qty'}
+const newPad = () => ({no:'', qty:'', stage:'no'});
+function padPress(k){
+  if(k==='x'){ if(pad.no) pad.stage = 'qty'; }
+  else if(k==='del'){
+    if(pad.stage==='qty'){ if(pad.qty) pad.qty = pad.qty.slice(0,-1); else pad.stage = 'no'; }
+    else pad.no = pad.no.slice(0,-1);
+  } else {
+    const f = pad.stage;
+    if(pad[f]==='' && k==='0') return;          // 不接受開頭 0
+    if(pad[f].length < 2) pad[f] += k;
+  }
+  render();
+}
+function padAdd(){
+  const no = +pad.no, qty = +(pad.qty || 1), p = P[no];
+  if(!p || !qty) return;
+  if(p.colors){ sheet = {no, color:'', size:'', qty, fromPad:true}; pad = null; render(); return; }
+  const keys = []; for(let i=0;i<qty;i++) keys.push(add(no));
+  undoStack.push(keys);
+  pad = newPad(); render();
+  toast(`已加入 #${no} ${p.name} ×${qty}`);
+}
+function renderPad(){
+  const p = P[+pad.no], q = +(pad.qty || 1);
+  const prev = !pad.no ? '輸入編號，按 × 再輸入數量（不按 × 就是 1 件）'
+    : p ? `${esc(p.name)}　${money(p.price)} × ${q} = <b>${money(p.price*q)}</b>${p.colors?'　（下一步選色/尺寸）':''}`
+    : '<span class="err">沒有這個編號</span>';
+  const keys = ['1','2','3','4','5','6','7','8','9','x','0','del'];
+  const label = k => k==='x' ? '×' : k==='del' ? '⌫' : k;
+  $('sheet').innerHTML = `
+    <div class="pad-disp"><span class="${pad.stage==='no'?'cur':''} ${pad.no?'':'ph'}">${pad.no||'編號'}</span>
+      <span class="x">×</span><span class="${pad.stage==='qty'?'cur':''} ${pad.qty?'':'ph'}">${pad.qty||'1'}</span></div>
+    <div class="pad-prev">${prev}</div>
+    <div class="pad-keys">${keys.map(k=>`<button class="pk ${k==='x'||k==='del'?'fn':''}" data-key="${k}">${label(k)}</button>`).join('')}</div>
+    <div class="pad-act"><button class="btn" data-act="padclose">關閉</button>
+      <button class="btn primary" data-act="padadd" ${p?'':'disabled'}>加入</button></div>`;
 }
 
 /* ===== 訂單與匯出 ===== */
@@ -415,7 +476,9 @@ function toast(msg){
 /* ===== 事件 ===== */
 document.addEventListener('click', e=>{
   const t = e.target.closest('[data-staff],[data-add],[data-dec],[data-chg],[data-binc],[data-bdec],[data-go],[data-act],[data-color],[data-size],[data-del]');
-  if(e.target===$('mask')){ sheet=null; render(); return; }
+  if(e.target===$('mask')){ sheet=null; pad=null; render(); return; }
+  const pk = e.target.closest('[data-key]');
+  if(pk && pad){ padPress(pk.dataset.key); return; }
   if(!t) return;
   const ds = t.dataset;
   if(ds.staff){ S.staff = ds.staff; screen='shop'; save(); render(); return; }
@@ -442,6 +505,9 @@ document.addEventListener('click', e=>{
     case 'done': finish(); break;
     case 'undo': { const ks = undoStack.pop(); if(ks) ks.forEach(k=>change(k,-1)); else render(); break; }
     case 'close': sheet=null; render(); break;
+    case 'pad': pad = newPad(); render(); break;
+    case 'padadd': padAdd(); break;
+    case 'padclose': pad = null; render(); break;
     case 'export': exportCsv(); break;
     case 'clear':
       if(S.orders.length && confirm('確定清除這支手機上的全部訂單？清除前請先匯出。')){ S.orders=[]; S.seq=0; save(); render(); }
