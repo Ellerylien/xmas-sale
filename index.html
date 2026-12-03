@@ -78,6 +78,11 @@ main{flex:1;padding:12px 16px 120px}
   font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 .lno.combo{background:var(--ok);font-size:14px}
 .edit-hint{font-size:13px;color:var(--muted);margin:8px 2px 0}
+.line .rm{flex:none;width:36px;height:36px;margin:-4px -6px -4px -4px;border-radius:9px;color:var(--muted);
+  display:flex;align-items:center;justify-content:center}
+.line .rm:active{background:var(--accent-soft);color:var(--accent)}
+.toast .undo{margin-left:12px;font-weight:600;text-decoration:underline;color:#fff}
+.toast.act{pointer-events:auto}
 .sum{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
 .sum .r{display:flex;justify-content:space-between;padding:4px 0;color:var(--muted)}
 .sum .r b{color:var(--text);font-weight:500}
@@ -246,6 +251,30 @@ function setQty(entry, qty){
   save();
 }
 const tileQty = no => S.cart.filter(x=>!x.combo && x.no===no).reduce((a,x)=>a+x.qty,0);
+/* 結帳頁按垃圾桶：把那一行整個拿掉。組合價是自動配的，所以要從購物車裡扣件數 */
+function takeOut(no, n){ // 從購物車拿掉 n 件 #no（先扣單買，不夠再拆組合，組合的另一件留著）
+  const single = S.cart.find(x=>x.key===itemKey(no));
+  if(single){ const m = Math.min(n, single.qty); setQty(single, single.qty-m); n -= m; }
+  for(const e of S.cart.filter(x=>x.combo && x.combo.includes(no))){
+    if(n<=0) break;
+    const m = Math.min(n, e.qty), other = e.combo[0]===no ? e.combo[1] : e.combo[0];
+    setQty(e, e.qty-m);
+    setQty({key:itemKey(other), no:other, color:'', size:''}, entryQty(itemKey(other))+m);
+    n -= m;
+  }
+}
+function removeLine(l){
+  const before = JSON.parse(JSON.stringify(S.cart));
+  if(l.kind==='bundle'){
+    let n = l.qty;
+    const exact = S.cart.find(x=>x.key===comboKey(l.a,l.b));
+    if(exact){ const m = Math.min(n, exact.qty); setQty(exact, exact.qty-m); n -= m; }
+    if(n>0){ takeOut(l.a, n); takeOut(l.b, n); }
+  } else if(isBundleNo(l.no)) takeOut(l.no, l.qty);
+  else setQty({key:itemKey(l.no,l.color,l.size)}, 0);
+  render();
+  toast(`已移除 #${l.no} ${l.name}`, ()=>{ S.cart = before; save(); screen = 'checkout'; render(); });
+}
 
 /* ===== 庫存：key 跟購物車一樣是「編號|規格|尺寸」，組合拆成兩個商品 ===== */
 const useStock = () => !!(API_URL && STOCK);
@@ -376,7 +405,7 @@ function renderCheckout(c){
   $('s-checkout').innerHTML = `
     <button class="back" data-go="shop">‹ 繼續加購</button>
     ${stockBox()}
-    <div class="lines">${c.lines.map(l=>{
+    <div class="lines">${c.lines.map((l,i)=>{
       const sh = l.items.some(it=>shortKeys.includes(it.k)) ? ' short' : '';
       const tap = l.kind==='item' ? `class="line tap${sh}" data-edit="${l.no}|${esc(l.color)}|${esc(l.size)}" role="button"` : `class="line${sh}"`;
       return `<div ${tap}>
@@ -385,8 +414,9 @@ function renderCheckout(c){
           <div class="spec ${l.kind==='bundle'?'save':''}">${l.kind==='bundle'?`組合價，省 ${money(l.saved)}`:esc(l.spec)}${l.tax===FREE?'　免稅':''}</div></div>
         <div class="q">×${l.qty}</div>
         <div class="sub">${money(l.subtotal)}</div>
+        <button class="rm" data-rm="${i}" aria-label="移除 ${esc(l.name)}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
       </div>`}).join('')}</div>
-    <div class="edit-hint">要改數量，點那一行或回上一頁點編號</div>
+    <div class="edit-hint">要改數量，點那一行；按垃圾桶整行移除</div>
     <div class="sum">
       <div class="r"><span>應稅小計</span><b>${money(c.taxed)}</b></div>
       <div class="r"><span>免稅小計</span><b>${money(c.free)}</b></div>
@@ -715,17 +745,25 @@ function exportCsv(){
 }
 
 let toastTimer;
-function toast(msg){
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 1600);
+function toast(msg, undo){ // 有 undo 就多一顆「復原」，停久一點
+  const t = $('toast'); t.textContent = msg;
+  t.classList.toggle('act', !!undo);
+  if(undo){
+    const b = document.createElement('button'); b.className = 'undo'; b.textContent = '復原';
+    b.onclick = ()=>{ t.classList.remove('show','act'); undo(); };
+    t.appendChild(b);
+  }
+  t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show','act'), undo ? 4000 : 1600);
 }
 
 /* ===== 事件 ===== */
 document.addEventListener('click', e=>{
   if(e.target===$('mask')){ dlg = null; render(); return; } // 點視窗外＝取消
-  const t = e.target.closest('[data-staff],[data-open],[data-combo],[data-edit],[data-step],[data-pick],[data-color],[data-size],[data-go],[data-act],[data-del],[data-void]');
+  const t = e.target.closest('[data-staff],[data-open],[data-combo],[data-edit],[data-step],[data-pick],[data-color],[data-size],[data-go],[data-act],[data-del],[data-void],[data-rm]');
   if(!t || t.disabled) return;
   const ds = t.dataset;
+  if(ds.rm!==undefined){ const l = compute().lines[+ds.rm]; if(l) removeLine(l); return; }
   if(ds.staff){ S.staff = ds.staff; screen='shop'; save(); render(); return; }
   if(ds.open){ openItem(+ds.open); return; }
   if(ds.combo){
