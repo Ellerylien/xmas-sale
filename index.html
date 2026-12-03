@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f6f5f2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>聖誕銷售收款</title>
 <style>
@@ -25,7 +25,7 @@ header h1{font-size:17px;font-weight:600;margin:0;flex:1}
 main{flex:1;padding:12px 16px 120px}
 .hidden{display:none!important}
 
-/* staff */
+/* 選經手人 */
 .staff-title{font-size:20px;font-weight:600;margin:24px 0 4px}
 .staff-sub{color:var(--muted);margin:0 0 20px}
 .staff-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -33,34 +33,28 @@ main{flex:1;padding:12px 16px 120px}
   padding:20px 8px;font-size:18px;font-weight:500}
 .staff-grid button:active{background:var(--accent-soft);border-color:var(--accent)}
 
-/* shop：編號鍵盤 */
-.hint{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:14px;margin:2px 0 10px}
-.undo{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;font-size:15px;color:var(--text)}
-.undo:disabled{color:#c9c7c0}
+/* 選購：編號按鈕 */
+.hint{color:var(--muted);font-size:14px;margin:2px 0 10px}
 .sect{font-size:13px;color:var(--muted);margin:16px 0 8px}
 .tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
 @media (min-width:480px){.tiles{gap:9px}}
-.tiles + .sect + .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tiles.combos{grid-template-columns:repeat(4,minmax(0,1fr))}
 .tile{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-  aspect-ratio:1/1.05;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;user-select:none;overflow:visible}
+  aspect-ratio:1/1.05;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;user-select:none}
 .tile:active{transform:scale(.95);background:var(--accent-soft)}
 .tile.on{border:2px solid var(--accent);background:var(--accent-soft)}
 .tile .tn{font-size:26px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .tile .tt{font-size:10px;color:var(--muted);line-height:1.2;margin-top:3px;max-width:100%;text-align:center;
   overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
-.tile.var .tn::after{content:'';position:absolute;top:6px;left:6px;width:6px;height:6px;border-radius:50%;background:#c9a24a}
+.tile.var::before{content:'';position:absolute;top:6px;left:6px;width:6px;height:6px;border-radius:50%;background:#c9a24a}
 .tile.combo{aspect-ratio:auto;padding:10px 4px}
 .tile.combo .tn{font-size:20px}
 .tile.combo.on{border-color:var(--ok);background:var(--ok-soft)}
 .tile.combo.on .badge{background:var(--ok)}
-.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--muted)}
-.tag.free{border-color:#b7d3b0;color:var(--ok)}
 .badge{position:absolute;top:-8px;right:-8px;min-width:24px;height:24px;border-radius:12px;background:var(--accent);
   color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 6px;z-index:1}
-.lno{flex:none;min-width:38px;height:38px;padding:0 4px;border-radius:9px;background:var(--text);color:#fff;
-  font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-.lno.combo{background:var(--ok);font-size:14px}
 
+/* 底部按鈕列 */
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
   background:linear-gradient(to top,var(--bg) 70%,transparent)}
 .bar-in{max-width:528px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;
@@ -68,19 +62,22 @@ main{flex:1;padding:12px 16px 120px}
 .bar-in:disabled{background:#c9c7c0}
 .bar-in .amt{font-size:20px;font-weight:600}
 
-/* checkout */
+/* 結帳確認 */
 .back{color:var(--muted);font-size:15px;padding:4px 0 8px}
 .lines{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
 .line{display:flex;align-items:center;gap:10px;padding:12px;border-top:1px solid var(--line)}
 .line:first-child{border-top:0}
+.line.tap:active{background:var(--accent-soft)}
 .line .info{flex:1;min-width:0}
 .line .nm{font-weight:500}
 .line .spec{font-size:13px;color:var(--muted);margin-top:2px}
 .line .spec.save{color:var(--ok)}
-.line .sub{font-weight:600;min-width:64px;text-align:right}
-.step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px}
-.step button{width:34px;height:34px;font-size:18px;color:var(--muted)}
-.step span{min-width:22px;text-align:center;font-weight:600}
+.line .q{font-weight:600;font-size:17px;min-width:34px;text-align:right}
+.line .sub{font-weight:600;min-width:66px;text-align:right}
+.lno{flex:none;min-width:38px;height:38px;padding:0 4px;border-radius:9px;background:var(--text);color:#fff;
+  font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.lno.combo{background:var(--ok);font-size:14px}
+.edit-hint{font-size:13px;color:var(--muted);margin:8px 2px 0}
 .sum{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
 .sum .r{display:flex;justify-content:space-between;padding:4px 0;color:var(--muted)}
 .sum .r b{color:var(--text);font-weight:500}
@@ -88,7 +85,7 @@ main{flex:1;padding:12px 16px 120px}
 .sum .total .v{font-size:34px;font-weight:700;letter-spacing:.5px}
 .handler{color:var(--muted);font-size:14px;margin-top:10px;text-align:right}
 
-/* records */
+/* 紀錄 */
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
 .stat .k{font-size:13px;color:var(--muted)}
@@ -97,6 +94,7 @@ main{flex:1;padding:12px 16px 120px}
 .btn{flex:1;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:12px;font-weight:500}
 .btn.primary{background:var(--text);color:#fff;border-color:var(--text)}
 .btn.danger{color:var(--accent)}
+.btn:disabled{opacity:.4}
 .order{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:8px}
 .order .top{display:flex;justify-content:space-between;align-items:baseline}
 .order .no{font-weight:600}
@@ -106,32 +104,31 @@ main{flex:1;padding:12px 16px 120px}
 .order .del{font-size:13px;color:var(--muted);text-decoration:underline}
 .empty{color:var(--muted);text-align:center;padding:40px 0}
 
-/* variant sheet */
-.mask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
-.sheet h2{margin:0;font-size:18px}
-.sheet .p{color:var(--muted);margin:2px 0 14px}
-.sheet .lbl{font-size:13px;color:var(--muted);margin:10px 0 6px}
+/* 數量視窗 */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:560px;border-radius:18px 18px 0 0;
+  padding:18px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.dlg-head{display:flex;align-items:center;gap:12px}
+.dlg-no{flex:none;min-width:54px;height:54px;padding:0 8px;border-radius:12px;background:var(--text);color:#fff;
+  font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.dlg-no.combo{background:var(--ok);font-size:20px}
+.dlg-nm{font-size:18px;font-weight:600;line-height:1.3}
+.dlg-pr{color:var(--muted);font-size:14px;margin-top:2px}
+.lbl{font-size:13px;color:var(--muted);margin:14px 0 6px}
 .opts{display:flex;flex-wrap:wrap;gap:8px}
 .opt{border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:56px;font-size:16px}
 .opt.sel{border:2px solid var(--accent);padding:9px 15px;background:var(--accent-soft);font-weight:600}
-.hint-btns{display:flex;gap:6px}
-.pad-disp{display:flex;align-items:baseline;justify-content:center;gap:12px;font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}
-.pad-disp span{min-width:70px;text-align:center;border-bottom:3px solid transparent;padding:0 4px}
-.pad-disp .cur{border-bottom-color:var(--accent)}
-.pad-disp .ph{color:#c9c7c0;font-size:28px}
-.pad-disp .x{min-width:0;color:var(--muted);font-size:28px}
-.pad-prev{text-align:center;color:var(--muted);font-size:14px;min-height:40px;margin:6px 0 10px}
-.pad-prev b{color:var(--text)}
-.pad-prev .err{color:var(--accent)}
-.pad-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.pk{height:56px;border:1px solid var(--line);border-radius:12px;font-size:24px;font-weight:600;background:var(--card)}
-.pk:active{background:var(--accent-soft)}
-.pk.fn{background:var(--bg);color:var(--muted)}
-.pad-act{display:flex;gap:8px;margin-top:10px}
-.pad-act .btn{padding:14px;font-size:17px}
-.btn:disabled{opacity:.4}
-.sheet .cancel{display:block;width:100%;margin-top:16px;padding:12px;color:var(--muted)}
+.opt.have{border-style:dashed}
+.stepper{display:flex;align-items:center;justify-content:center;gap:14px;margin:20px 0 6px}
+.sbtn{width:92px;height:76px;border-radius:18px;border:1px solid var(--line);background:var(--bg);
+  font-size:40px;font-weight:500;line-height:1;display:flex;align-items:center;justify-content:center}
+.sbtn:active{background:var(--accent-soft);border-color:var(--accent)}
+.sval{min-width:84px;text-align:center;font-size:56px;font-weight:700;font-variant-numeric:tabular-nums}
+.stepper.off{opacity:.3;pointer-events:none}
+.dlg-note{text-align:center;color:var(--muted);font-size:13px;min-height:18px}
+.dlg-act{display:flex;gap:10px;margin-top:14px}
+.dlg-act .btn{padding:16px;font-size:17px;border-radius:12px}
+.dlg-act .primary{flex:2}
 
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ok);color:#fff;
   padding:10px 16px;border-radius:10px;font-size:15px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
@@ -185,17 +182,20 @@ const PRODUCTS = [
   {no:21, name:'睡夢鄉親子有聲故事機', sub:'俏皮粉', price:2800, tax:TAXED},
   {no:22, name:'天韻NFC音樂擴香瓶', sub:'150ml', price:680, tax:TAXED},
 ];
-/* 組合價：A 群任一 + B 群任一 = BUNDLE_PRICE（自動套用，優先配對省最多的；順序同紙本 9+11、9+12、10+11、10+12） */
+/* 組合價：A 群任一 + B 群任一 = BUNDLE_PRICE。結帳時依總件數自動配對（優先省最多的）。
+   紙本上的組合列（9+11、9+12、10+11、10+12）排在 #12 後面。 */
 const BUNDLE_A = [9,10], BUNDLE_B = [11,12], BUNDLE_PRICE = 2000;
-const BUNDLE_AFTER = Math.max(...BUNDLE_A, ...BUNDLE_B); // 紙本上組合價列在 #12 後面
+const BUNDLE_AFTER = Math.max(...BUNDLE_A, ...BUNDLE_B);
 const STORE_KEY = 'xmas2026-tainan';
 
 /* ===== 狀態 ===== */
 const P = Object.fromEntries(PRODUCTS.map(p=>[p.no,p]));
 const isBundleNo = n => BUNDLE_A.includes(n) || BUNDLE_B.includes(n);
-let S = load() || {staff:null, cart:[], orders:[], seq:0};
+let S = load() || {};
+S = {staff:null, cart:[], orders:[], seq:0, ...S};
+S.cart = S.cart.filter(e => e.combo || P[e.no]); // 舊版資料相容
 let screen = S.staff ? 'shop' : 'staff';
-let sheet = null; // {no,color,size}
+let dlg = null; // 數量視窗：{no, color, size, qty} 或 {combo:[a,b], qty}
 
 function load(){ try{ return JSON.parse(localStorage.getItem(STORE_KEY)); }catch(e){ return null; } }
 function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(S)); }catch(e){} }
@@ -203,44 +203,38 @@ const $ = id => document.getElementById(id);
 const money = n => '$' + n.toLocaleString('en-US');
 const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-/* ===== 購物車 ===== */
-const keyOf = (no,color='',size='') => `${no}|${color}|${size}`;
-let undoStack = []; // 每次點按加入的 key（組合一次加兩個），供「復原」
-function add(no,color='',size=''){ // 只改資料，呼叫端負責 render
-  const key = keyOf(no,color,size);
-  const e = S.cart.find(x=>x.key===key);
-  if(e) e.qty++; else S.cart.push({key,no,color,size,qty:1});
+/* ===== 購物車：每個編號（或規格、組合）記「總共幾件」 ===== */
+const itemKey  = (no,color='',size='') => `${no}|${color}|${size}`;
+const comboKey = (a,b) => `B|${a}|${b}`;
+const entryQty = key => (S.cart.find(x=>x.key===key)||{}).qty || 0;
+function setQty(entry, qty){
+  const i = S.cart.findIndex(x=>x.key===entry.key);
+  if(qty<=0){ if(i>=0) S.cart.splice(i,1); }
+  else if(i>=0) S.cart[i].qty = qty;
+  else S.cart.push({...entry, qty});
   save();
-  return key;
 }
-function change(key,d){
-  const e = S.cart.find(x=>x.key===key); if(!e) return;
-  e.qty += d;
-  if(e.qty<=0) S.cart = S.cart.filter(x=>x!==e);
-  save(); render();
-}
-function decLast(no){
-  const list = S.cart.filter(x=>x.no===no);
-  if(list.length) change(list[list.length-1].key,-1);
-}
-const qtyOf = no => S.cart.filter(x=>x.no===no).reduce((a,x)=>a+x.qty,0);
+const tileQty = no => S.cart.filter(x=>!x.combo && x.no===no).reduce((a,x)=>a+x.qty,0);
 
 /* 計算：自動配組合價、分應稅/免稅 */
 function compute(){
-  const rem = {};
-  [...BUNDLE_A,...BUNDLE_B].forEach(n=>rem[n]=qtyOf(n));
-  const bundles = [];
+  const cnt = {};
+  [...BUNDLE_A,...BUNDLE_B].forEach(n=>cnt[n]=0);
+  S.cart.forEach(e=>{
+    if(e.combo){ cnt[e.combo[0]] += e.qty; cnt[e.combo[1]] += e.qty; }
+    else if(isBundleNo(e.no)) cnt[e.no] += e.qty;
+  });
+  const rem = {...cnt}, bundles = [];
   for(const a of BUNDLE_A) for(const b of BUNDLE_B){
     const n = Math.min(rem[a],rem[b]);
     if(n>0){ bundles.push({a,b,qty:n}); rem[a]-=n; rem[b]-=n; }
   }
   const lines = [];
   for(const p of PRODUCTS){
-    const entries = S.cart.filter(x=>x.no===p.no);
     if(isBundleNo(p.no)){
-      if(rem[p.no]>0) lines.push({kind:'item', key:entries[0].key, no:p.no, name:p.name, spec:p.sub||'', qty:rem[p.no], price:p.price, tax:p.tax});
+      if(rem[p.no]>0) lines.push({kind:'item', no:p.no, color:'', size:'', name:p.name, spec:p.sub||'', qty:rem[p.no], price:p.price, tax:p.tax});
     } else {
-      entries.forEach(e=>lines.push({kind:'item', key:e.key, no:p.no, name:p.name,
+      S.cart.filter(x=>!x.combo && x.no===p.no).forEach(e=>lines.push({kind:'item', no:p.no, color:e.color, size:e.size, name:p.name,
         spec:[e.color,e.size].filter(Boolean).join(' / ') || (p.sub||''), qty:e.qty, price:p.price, tax:p.tax}));
     }
     if(p.no===BUNDLE_AFTER){
@@ -255,7 +249,7 @@ function compute(){
   const taxed = lines.filter(l=>l.tax===TAXED).reduce((a,l)=>a+l.subtotal,0);
   const free  = lines.filter(l=>l.tax===FREE).reduce((a,l)=>a+l.subtotal,0);
   const saved = lines.reduce((a,l)=>a+(l.saved||0),0);
-  const count = S.cart.reduce((a,x)=>a+x.qty,0);
+  const count = S.cart.reduce((a,x)=>a+x.qty*(x.combo?2:1),0);
   return {lines, taxed, free, total:taxed+free, saved, count};
 }
 
@@ -268,11 +262,11 @@ function render(){
   $('btnRecords').textContent = screen==='records' ? '返回' : `紀錄 ${S.orders.length}`;
   const c = compute();
   if(screen==='staff') renderStaff();
-  if(screen==='shop') renderShop(c);
+  if(screen==='shop') renderShop();
   if(screen==='checkout') renderCheckout(c);
   if(screen==='records') renderRecords();
   renderBar(c);
-  renderSheet();
+  renderDlg();
 }
 
 function renderStaff(){
@@ -282,27 +276,23 @@ function renderStaff(){
     <div class="staff-grid">${STAFF.map(n=>`<button data-staff="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
 }
 
-function renderShop(c){
-  const applied = {};
-  c.lines.filter(l=>l.kind==='bundle').forEach(l=>applied[l.no]=l.qty);
+function renderShop(){
   const tiles = PRODUCTS.map(p=>{
-    const q = qtyOf(p.no);
-    return `<div class="tile ${q?'on':''} ${p.colors?'var':''}" data-add="${p.no}" role="button">
+    const q = tileQty(p.no);
+    return `<div class="tile ${q?'on':''} ${p.colors?'var':''}" data-open="${p.no}" role="button">
       <div class="tn">${p.no}</div><div class="tt">${esc(p.name)}</div>${q?`<div class="badge">${q}</div>`:''}</div>`;
   }).join('');
   let combos = '';
   for(const a of BUNDLE_A) for(const b of BUNDLE_B){
-    const n = applied[`${a}+${b}`]||0;
-    combos += `<div class="tile combo ${n?'on':''}" data-binc="${a},${b}" role="button">
+    const n = entryQty(comboKey(a,b));
+    combos += `<div class="tile combo ${n?'on':''}" data-combo="${a},${b}" role="button">
       <div class="tn">${a}+${b}</div><div class="tt">組合 ${money(BUNDLE_PRICE)}</div>${n?`<div class="badge">${n}</div>`:''}</div>`;
   }
   $('s-shop').innerHTML = `
-    <div class="hint"><span>點編號 +1</span>
-      <span class="hint-btns"><button class="undo" data-act="pad">編號 × 數量</button>
-      <button class="undo" data-act="undo" ${undoStack.length?'':'disabled'}>↶ 復原</button></span></div>
+    <div class="hint">點編號設定數量</div>
     <div class="tiles">${tiles}</div>
-    <div class="sect">組合價（9或10 + 11或12，分開點也會自動套用）</div>
-    <div class="tiles">${combos}</div>`;
+    <div class="sect">組合價（9或10 + 11或12；分開點也會自動套用）</div>
+    <div class="tiles combos">${combos}</div>`;
 }
 
 function renderCheckout(c){
@@ -310,15 +300,15 @@ function renderCheckout(c){
   $('s-checkout').innerHTML = `
     <button class="back" data-go="shop">‹ 繼續加購</button>
     <div class="lines">${c.lines.map(l=>{
-      const dec = l.kind==='bundle' ? `data-bdec="${l.a},${l.b}"` : `data-chg="${esc(l.key)}" data-d="-1"`;
-      const inc = l.kind==='bundle' ? `data-binc="${l.a},${l.b}"` : `data-chg="${esc(l.key)}" data-d="1"`;
-      return `<div class="line">
+      const tap = l.kind==='item' ? `class="line tap" data-edit="${l.no}|${esc(l.color)}|${esc(l.size)}" role="button"` : 'class="line"';
+      return `<div ${tap}>
         <div class="lno ${l.kind==='bundle'?'combo':''}">${l.no}</div>
         <div class="info"><div class="nm">${esc(l.name)}</div>
           <div class="spec ${l.kind==='bundle'?'save':''}">${l.kind==='bundle'?`組合價，省 ${money(l.saved)}`:esc(l.spec)}${l.tax===FREE?'　免稅':''}</div></div>
-        <div class="step"><button ${dec} aria-label="減少">−</button><span>${l.qty}</span><button ${inc} aria-label="增加">+</button></div>
+        <div class="q">×${l.qty}</div>
         <div class="sub">${money(l.subtotal)}</div>
       </div>`}).join('')}</div>
+    <div class="edit-hint">要改數量，點那一行或回上一頁點編號</div>
     <div class="sum">
       <div class="r"><span>應稅小計</span><b>${money(c.taxed)}</b></div>
       <div class="r"><span>免稅小計</span><b>${money(c.free)}</b></div>
@@ -356,7 +346,7 @@ function renderBar(c){
     bar.classList.remove('hidden');
     btn.disabled = !c.count;
     btn.dataset.act = 'checkout';
-    btn.innerHTML = c.count ? `<span>${c.count} 件</span><span class="amt">${money(c.total)}　結帳 ›</span>` : '<span>點選商品開始</span><span></span>';
+    btn.innerHTML = c.count ? `<span>${c.count} 件</span><span class="amt">${money(c.total)}　結帳 ›</span>` : '<span>點編號開始</span><span></span>';
   } else if(screen==='checkout'){
     bar.classList.remove('hidden');
     btn.disabled = false;
@@ -365,71 +355,84 @@ function renderBar(c){
   } else bar.classList.add('hidden');
 }
 
-function renderSheet(){
-  $('mask').classList.toggle('hidden', !sheet && !pad);
-  if(pad) return renderPad();
-  if(!sheet) return;
-  const p = P[sheet.no];
-  const q = sheet.qty || 1;
-  $('sheet').innerHTML = `
-    <h2>#${p.no} ${esc(p.name)}${q>1?` × ${q}`:''}</h2><p class="p">${money(p.price)}　${p.sizes?'選好顏色和尺寸就會加入':'選好顏色就會加入'}</p>
-    <div class="lbl">顏色</div>
-    <div class="opts">${p.colors.map(x=>`<button class="opt ${sheet.color===x?'sel':''}" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-    ${p.sizes?`<div class="lbl">尺寸</div>
-    <div class="opts">${p.sizes.map(x=>`<button class="opt ${sheet.size===x?'sel':''}" data-size="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
-    <button class="cancel" data-act="close">取消</button>`;
-}
-
-function trySheetAdd(){
-  const p = P[sheet.no];
-  if(sheet.color && (!p.sizes || sheet.size)){
-    const {no,color,size,fromPad} = sheet; const q = sheet.qty || 1; sheet = null;
-    const keys = []; for(let i=0;i<q;i++) keys.push(add(no,color,size||''));
-    undoStack.push(keys);
-    if(fromPad) pad = newPad();
-    render();
-    toast(`已加入 #${no} ${p.name} ${color}${size?' / '+size:''}${q>1?' ×'+q:''}`);
-  } else render();
-}
-
-/* ===== 編號 × 數量 鍵盤 ===== */
-let pad = null; // {no:'9', qty:'5', stage:'no'|'qty'}
-const newPad = () => ({no:'', qty:'', stage:'no'});
-function padPress(k){
-  if(k==='x'){ if(pad.no) pad.stage = 'qty'; }
-  else if(k==='del'){
-    if(pad.stage==='qty'){ if(pad.qty) pad.qty = pad.qty.slice(0,-1); else pad.stage = 'no'; }
-    else pad.no = pad.no.slice(0,-1);
-  } else {
-    const f = pad.stage;
-    if(pad[f]==='' && k==='0') return;          // 不接受開頭 0
-    if(pad[f].length < 2) pad[f] += k;
+/* ===== 數量視窗 ===== */
+function openItem(no, color='', size=''){
+  const p = P[no];
+  if(p.colors && !color){
+    const have = S.cart.filter(x=>!x.combo && x.no===no);
+    if(have.length===1){ color = have[0].color; size = have[0].size; } // 只買過一種規格就直接帶入
   }
+  dlg = {no, color, size, qty:1};
+  if(dlgReady()) dlg.qty = entryQty(itemKey(no,color,size)) || 1;
   render();
 }
-function padAdd(){
-  const no = +pad.no, qty = +(pad.qty || 1), p = P[no];
-  if(!p || !qty) return;
-  if(p.colors){ sheet = {no, color:'', size:'', qty, fromPad:true}; pad = null; render(); return; }
-  const keys = []; for(let i=0;i<qty;i++) keys.push(add(no));
-  undoStack.push(keys);
-  pad = newPad(); render();
-  toast(`已加入 #${no} ${p.name} ×${qty}`);
+function openCombo(a,b){
+  dlg = {combo:[a,b], qty: entryQty(comboKey(a,b)) || 1};
+  render();
 }
-function renderPad(){
-  const p = P[+pad.no], q = +(pad.qty || 1);
-  const prev = !pad.no ? '輸入編號，按 × 再輸入數量（不按 × 就是 1 件）'
-    : p ? `${esc(p.name)}　${money(p.price)} × ${q} = <b>${money(p.price*q)}</b>${p.colors?'　（下一步選色/尺寸）':''}`
-    : '<span class="err">沒有這個編號</span>';
-  const keys = ['1','2','3','4','5','6','7','8','9','x','0','del'];
-  const label = k => k==='x' ? '×' : k==='del' ? '⌫' : k;
+function dlgReady(){
+  if(dlg.combo) return true;
+  const p = P[dlg.no];
+  return !p.colors || (dlg.color && (!p.sizes || dlg.size));
+}
+function dlgEntry(){
+  return dlg.combo ? {key:comboKey(...dlg.combo), combo:dlg.combo}
+    : {key:itemKey(dlg.no,dlg.color,dlg.size), no:dlg.no, color:dlg.color, size:dlg.size};
+}
+function pickVariant(){ // 選好規格後，數量帶入這個規格目前的件數
+  if(dlgReady()) dlg.qty = entryQty(itemKey(dlg.no,dlg.color,dlg.size)) || 1;
+  render();
+}
+function dlgOk(){
+  if(!dlgReady()) return;
+  setQty(dlgEntry(), dlg.qty);
+  dlg = null; render();
+}
+
+function renderDlg(){
+  $('mask').classList.toggle('hidden', !dlg);
+  if(!dlg) return;
+  const ready = dlgReady();
+  const existing = ready ? entryQty(dlgEntry().key) : 0;
+  let head, price, variant = '';
+  if(dlg.combo){
+    const [a,b] = dlg.combo;
+    price = BUNDLE_PRICE;
+    head = `<div class="dlg-no combo">${a}+${b}</div><div><div class="dlg-nm">${esc(P[a].name)} + ${esc(P[b].name)}</div><div class="dlg-pr">組合價 ${money(price)}</div></div>`;
+  } else {
+    const p = P[dlg.no];
+    price = p.price;
+    head = `<div class="dlg-no">${p.no}</div><div><div class="dlg-nm">${esc(p.name)}</div><div class="dlg-pr">${money(price)}${p.sub?'　'+esc(p.sub):''}${p.tax===FREE?'　免稅':''}</div></div>`;
+    if(p.colors){
+      const have = S.cart.filter(x=>!x.combo && x.no===p.no);
+      const hasColor = c => have.some(x=>x.color===c);
+      const hasSize  = s => have.some(x=>x.color===dlg.color && x.size===s);
+      variant = `
+        ${have.length?`<div class="lbl">已選（點一下可修改）</div><div class="opts">${have.map(x=>
+          `<button class="opt ${x.color===dlg.color&&x.size===dlg.size?'sel':''}" data-pick="${esc(x.color)}|${esc(x.size)}">${esc(x.color)}${x.size?' / '+esc(x.size):''} ×${x.qty}</button>`).join('')}</div>`:''}
+        <div class="lbl">顏色</div>
+        <div class="opts">${p.colors.map(x=>`<button class="opt ${dlg.color===x?'sel':''} ${hasColor(x)&&dlg.color!==x?'have':''}" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+        ${p.sizes?`<div class="lbl">尺寸</div>
+        <div class="opts">${p.sizes.map(x=>`<button class="opt ${dlg.size===x?'sel':''} ${hasSize(x)&&dlg.size!==x?'have':''}" data-size="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}`;
+    }
+  }
+  let okLabel, note = '';
+  if(!ready){ okLabel = P[dlg.no].sizes ? '先選顏色和尺寸' : '先選顏色'; }
+  else if(dlg.qty===0){ okLabel = existing ? '從清單移除' : '確定'; note = existing ? '設為 0 會從清單移除' : ''; }
+  else { okLabel = `確定　${money(price*dlg.qty)}`; if(existing && existing!==dlg.qty) note = `原本 ${existing} 件`; }
   $('sheet').innerHTML = `
-    <div class="pad-disp"><span class="${pad.stage==='no'?'cur':''} ${pad.no?'':'ph'}">${pad.no||'編號'}</span>
-      <span class="x">×</span><span class="${pad.stage==='qty'?'cur':''} ${pad.qty?'':'ph'}">${pad.qty||'1'}</span></div>
-    <div class="pad-prev">${prev}</div>
-    <div class="pad-keys">${keys.map(k=>`<button class="pk ${k==='x'||k==='del'?'fn':''}" data-key="${k}">${label(k)}</button>`).join('')}</div>
-    <div class="pad-act"><button class="btn" data-act="padclose">關閉</button>
-      <button class="btn primary" data-act="padadd" ${p?'':'disabled'}>加入</button></div>`;
+    <div class="dlg-head">${head}</div>
+    ${variant}
+    <div class="stepper ${ready?'':'off'}">
+      <button class="sbtn" data-step="-1" aria-label="減少">−</button>
+      <div class="sval">${ready?dlg.qty:'–'}</div>
+      <button class="sbtn" data-step="1" aria-label="增加">+</button>
+    </div>
+    <div class="dlg-note">${note}</div>
+    <div class="dlg-act">
+      <button class="btn" data-act="cancel">取消</button>
+      <button class="btn primary" data-act="ok" ${ready?'':'disabled'}>${okLabel}</button>
+    </div>`;
 }
 
 /* ===== 訂單與匯出 ===== */
@@ -446,7 +449,7 @@ function finish(){
     lines: c.lines.map(l=>({no:String(l.no), name:l.name, spec:l.kind==='bundle'?'組合價':l.spec, qty:l.qty, price:l.price, subtotal:l.subtotal, tax:l.tax})),
     taxed:c.taxed, free:c.free, total:c.total
   };
-  S.orders.push(order); S.cart = []; undoStack = []; screen = 'shop';
+  S.orders.push(order); S.cart = []; screen = 'shop';
   save(); render(); window.scrollTo(0,0);
   toast(`已記錄 ${order.no}　${money(order.total)}`);
 }
@@ -475,39 +478,28 @@ function toast(msg){
 
 /* ===== 事件 ===== */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-staff],[data-add],[data-dec],[data-chg],[data-binc],[data-bdec],[data-go],[data-act],[data-color],[data-size],[data-del]');
-  if(e.target===$('mask')){ sheet=null; pad=null; render(); return; }
-  const pk = e.target.closest('[data-key]');
-  if(pk && pad){ padPress(pk.dataset.key); return; }
+  if(e.target===$('mask')){ dlg = null; render(); return; } // 點視窗外＝取消
+  const t = e.target.closest('[data-staff],[data-open],[data-combo],[data-edit],[data-step],[data-pick],[data-color],[data-size],[data-go],[data-act],[data-del]');
   if(!t) return;
   const ds = t.dataset;
   if(ds.staff){ S.staff = ds.staff; screen='shop'; save(); render(); return; }
-  if(ds.dec){ e.stopPropagation(); decLast(+ds.dec); return; }
-  if(ds.add){
-    const p = P[+ds.add];
-    if(p.colors) sheet = {no:p.no, color:'', size:''};
-    else undoStack.push([add(p.no)]);
-    render();
-    return;
-  }
-  if(ds.color!==undefined){ sheet.color = ds.color; trySheetAdd(); return; }
-  if(ds.size!==undefined){ sheet.size = ds.size; trySheetAdd(); return; }
-  if(ds.chg){ change(ds.chg, +ds.d); return; }
-  if(ds.binc){ const [a,b]=ds.binc.split(',').map(Number); undoStack.push([add(a),add(b)]); render(); return; }
-  if(ds.bdec){ const [a,b]=ds.bdec.split(',').map(Number); decLast(a); decLast(b); return; }
+  if(ds.open){ openItem(+ds.open); return; }
+  if(ds.combo){ const [a,b] = ds.combo.split(',').map(Number); openCombo(a,b); return; }
+  if(ds.edit){ const [no,color,size] = ds.edit.split('|'); openItem(+no, color, size); return; }
+  if(ds.step){ dlg.qty = Math.max(0, Math.min(99, dlg.qty + (+ds.step))); render(); return; }
+  if(ds.pick!==undefined){ [dlg.color, dlg.size] = ds.pick.split('|'); pickVariant(); return; }
+  if(ds.color!==undefined){ dlg.color = ds.color; pickVariant(); return; }
+  if(ds.size!==undefined){ dlg.size = ds.size; pickVariant(); return; }
   if(ds.go){ screen = ds.go; render(); window.scrollTo(0,0); return; }
   if(ds.del){
     if(confirm(`確定刪除訂單 ${ds.del}？`)){ S.orders = S.orders.filter(o=>o.no!==ds.del); save(); render(); }
     return;
   }
   switch(ds.act){
+    case 'ok': dlgOk(); break;
+    case 'cancel': dlg = null; render(); break;
     case 'checkout': screen='checkout'; render(); window.scrollTo(0,0); break;
     case 'done': finish(); break;
-    case 'undo': { const ks = undoStack.pop(); if(ks) ks.forEach(k=>change(k,-1)); else render(); break; }
-    case 'close': sheet=null; render(); break;
-    case 'pad': pad = newPad(); render(); break;
-    case 'padadd': padAdd(); break;
-    case 'padclose': pad = null; render(); break;
     case 'export': exportCsv(); break;
     case 'clear':
       if(S.orders.length && confirm('確定清除這支手機上的全部訂單？清除前請先匯出。')){ S.orders=[]; S.seq=0; save(); render(); }
