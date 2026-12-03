@@ -10,6 +10,7 @@
 :root{
   --bg:#f6f5f2; --card:#fff; --text:#1d1d1b; --muted:#6b6a66; --line:#e4e2dc;
   --accent:#a3262a; --accent-soft:#fbeeee; --ok:#2f6b3a; --ok-soft:#eaf3e6;
+  --def:#8a6200; --def-soft:#fdf5e4;
   --radius:12px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -190,6 +191,29 @@ header.ret{background:var(--accent-soft)}
 .order .rtb{display:inline-flex;align-items:center;gap:4px;font-size:15px;color:var(--accent);font-weight:500}
 .btn.wide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:14px;padding:14px;
   font-size:17px;font-weight:600;color:var(--accent);border:1.5px solid var(--accent)}
+
+/* 瑕疵品 */
+.entries{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.entries .retentry{justify-content:center}
+.retentry.def{border-color:var(--def);color:var(--def)}
+.retentry.def:active{background:var(--def-soft)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.modes .btn.wide{margin:0}
+.btn.wide.def{color:var(--def);border-color:var(--def)}
+header.def{background:var(--def-soft)}
+.retbar.def{border-color:var(--def)}
+.retbar.def .rt b{color:var(--def)}
+.lines.def .lno{background:var(--def)}
+.tag.def{background:var(--def-soft);color:var(--def)}
+.order .note{font-size:14px;color:var(--def);margin:-2px 0 6px}
+.stat .v small{font-size:13px;font-weight:500;color:var(--def);margin-left:6px}
+#defNoteBox{display:block;margin-top:14px;font-size:15px;color:var(--text);font-weight:600}
+#defNoteBox span{font-weight:400;color:var(--muted);font-size:14px}
+#defNote{display:block;width:100%;margin-top:6px;font:inherit;font-size:16px;font-weight:400;padding:10px 12px;border:1.5px solid var(--def);
+  border-radius:10px;background:var(--card);color:var(--text);resize:vertical;min-height:84px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.quick button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:400}
+.quick button:active{background:var(--def-soft);border-color:var(--def)}
 </style>
 </head>
 <body>
@@ -204,6 +228,9 @@ header.ret{background:var(--accent-soft)}
     <section id="s-shop" class="hidden"></section>
     <section id="s-checkout" class="hidden"></section>
     <label id="retFromBox" class="hidden">原訂單編號（選填，方便對帳）<input id="retFrom" autocomplete="off" placeholder="例如 E-012"></label>
+    <div id="defNoteBox" class="hidden"><label for="defNote">瑕疵描述 <span>（會寫進試算表備註）</span></label>
+      <textarea id="defNote" placeholder="例如：外盒破損、CD 刮傷、T恤有污漬"></textarea>
+      <div class="quick"><button data-quick="外盒破損">外盒破損</button><button data-quick="刮傷">刮傷</button><button data-quick="污漬">污漬</button><button data-quick="無法播放／無法使用">無法播放／無法使用</button><button data-quick="缺件">缺件</button></div></div>
     <section id="s-records" class="hidden"></section>
   </main>
 </div>
@@ -256,7 +283,7 @@ const STOCK_POLL_MS = 10000; // 多久同步一次庫存
 const P = Object.fromEntries(PRODUCTS.map(p=>[p.no,p]));
 const isBundleNo = n => BUNDLE_A.includes(n) || BUNDLE_B.includes(n);
 let S = load() || {};
-S = {staff:null, cart:[], orders:[], seq:0, hold:null, retMode:false, ret:[], side:'out', retFrom:'', ...S};
+S = {staff:null, cart:[], orders:[], seq:0, hold:null, retMode:false, ret:[], side:'out', retFrom:'', defMode:false, defNote:'', ...S};
 S.cart = S.cart.filter(e => e.combo || P[e.no]); // 舊版資料相容
 S.ret = S.ret.filter(e => e.combo || P[e.no]);
 /* 退換貨模式：S.ret＝客人退回的商品，S.cart＝換給客人的商品。S.side 決定點編號時加到哪一邊 */
@@ -276,6 +303,7 @@ const ICONS = {
   swap:'<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',        // 退換貨
   back:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', // 客人退回
   give:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>', // 換給客人
+  alert:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>', // 瑕疵品
 };
 const icon = (n, s=20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -321,14 +349,26 @@ function removeLine(l, side='out'){
 /* ===== 退換貨 ===== */
 function startReturn(from=''){
   if(!S.retMode){
-    if(S.cart.length && !confirm('購物車裡還有未結帳的商品，開始退換貨會清空它們。確定？')) return;
-    S.cart = []; S.ret = []; S.retFrom = '';
+    if(S.cart.length && !confirm(S.defMode ? '瑕疵品還沒記錄，開始退換貨會清空它們。確定？' : '購物車裡還有未結帳的商品，開始退換貨會清空它們。確定？')) return;
+    endDefect(); S.cart = []; S.ret = []; S.retFrom = '';
   }
   S.retMode = true; S.side = 'ret';
   if(from) S.retFrom = from;
   screen = 'shop'; save(); render(); window.scrollTo(0,0);
 }
 function endReturn(){ S.retMode = false; S.ret = []; S.cart = []; S.side = 'out'; S.retFrom = ''; }
+
+/* ===== 瑕疵品：點有瑕疵的商品 → 填描述 → 記錄。從庫存扣除，金額 $0，單號「瑕-001」 ===== */
+function startDefect(){
+  if(!S.defMode){
+    const busyCart = S.cart.length || (S.retMode && S.ret.length);
+    if(busyCart && !confirm(S.retMode ? '退換貨還沒完成，開始登記瑕疵品會清空已點的商品。確定？' : '購物車裡還有未結帳的商品，登記瑕疵品會清空它們。確定？')) return;
+    endReturn(); S.cart = []; S.defNote = '';
+  }
+  S.defMode = true;
+  screen = 'shop'; save(); render(); window.scrollTo(0,0);
+}
+function endDefect(){ if(S.defMode){ S.defMode = false; S.cart = []; S.defNote = ''; } }
 
 /* 換貨規則：換出的商品要跟退回的「同價、同稅別」，件數不能多於退回的（多退的部分就退錢）
    以結帳行為單位比對，所以組合（$2,000）只能換組合，單買 11 可以換 12（都是 $950 應稅） */
@@ -394,7 +434,7 @@ function compute(list=S.cart){
     else if(isBundleNo(e.no)) cnt[e.no] += e.qty;
   });
   const rem = {...cnt}, bundles = [];
-  for(const a of BUNDLE_A) for(const b of BUNDLE_B){
+  if(!S.defMode) for(const a of BUNDLE_A) for(const b of BUNDLE_B){ // 瑕疵品不配組合，一件一行
     const n = Math.min(rem[a],rem[b]);
     if(n>0){ bundles.push({a,b,qty:n}); rem[a]-=n; rem[b]-=n; }
   }
@@ -434,8 +474,9 @@ function render(){
   $('btnStaff').textContent = S.staff ? '經手人：' + S.staff : '';
   const pend = S.orders.filter(o=>o.sync==='pending').length;
   $('btnRecords').textContent = screen==='records' ? '返回' : `紀錄 ${S.orders.filter(o=>o.sync!=='void').length}${pend?` · 待送${pend}`:''}`;
-  $('title').textContent = S.retMode && screen!=='staff' ? '退換貨' : '台南場 聖誕銷售';
+  $('title').textContent = screen==='staff' ? '台南場 聖誕銷售' : S.retMode ? '退換貨' : S.defMode ? '瑕疵品登記' : '台南場 聖誕銷售';
   document.querySelector('header').classList.toggle('ret', S.retMode && screen!=='staff');
+  document.querySelector('header').classList.toggle('def', S.defMode && screen!=='staff');
   const c = compute(), r = S.retMode ? compute(S.ret) : null;
   if(screen==='staff') renderStaff();
   if(screen==='shop') renderShop();
@@ -443,6 +484,8 @@ function render(){
   const fromBox = $('retFromBox');
   fromBox.classList.toggle('hidden', !(S.retMode && screen==='checkout'));
   if(document.activeElement!==$('retFrom')) $('retFrom').value = S.retFrom;
+  $('defNoteBox').classList.toggle('hidden', !(S.defMode && screen==='checkout'));
+  if(document.activeElement!==$('defNote')) $('defNote').value = S.defNote;
   if(screen==='records') renderRecords();
   renderBar(c, r);
   renderDlg();
@@ -491,7 +534,12 @@ function renderShop(){
     exHint = !left.length ? '先在「① 客人退回」點退回的商品'
       : `只能換<b>同價、同稅別</b>的商品，可換：${left.map(([s,n])=>`${slotLabel(s)} ${Math.max(0,n)} 件`).join('、')}。只退不換就跳過這步`;
   }
-  const retbar = !S.retMode ? '' : `
+  const defbar = !S.defMode ? '' : `
+    <div class="retbar def">
+      <div class="rt"><b>${icon('alert',22)}瑕疵品登記</b><button data-act="defcancel">取消</button></div>
+      <div class="hint">點有瑕疵的商品，選好規格和數量。記錄後會<b style="color:var(--def)">從庫存扣除</b>，不收錢</div>
+    </div>`;
+  const retbar = !S.retMode ? defbar : `
     <div class="retbar">
       <div class="rt"><b>${icon('swap',22)}退換貨</b><button data-act="retcancel">取消退換貨</button></div>
       <div class="seg">
@@ -501,15 +549,19 @@ function renderShop(){
       <div class="hint">${S.side==='ret' ? '點客人拿回來的商品，選好規格和數量' : exHint}</div>
     </div>`;
   $('s-shop').innerHTML = `${retbar}
-    <div class="hint" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>點編號設定數量${stockHint()}</span>${S.retMode?'':`<button class="retentry" data-act="ret">${icon('swap',18)}退換貨</button>`}</div>
+    ${S.retMode||S.defMode ? '' : `<div class="entries">
+      <button class="retentry" data-act="ret">${icon('swap',18)}退換貨</button>
+      <button class="retentry def" data-act="def">${icon('alert',18)}瑕疵品</button>
+    </div>`}
+    <div class="hint">點編號設定數量${stockHint()}</div>
     <div class="tiles">${tiles}</div>
-    <div class="sect">組合價（9或10 + 11或12；分開點也會自動套用）</div>
-    <div class="tiles combos">${combos}</div>`;
+    ${S.defMode ? '' : `<div class="sect">組合價（9或10 + 11或12；分開點也會自動套用）</div>
+    <div class="tiles combos">${combos}</div>`}`;
 }
 
 function linesHtml(lines, side, shortKeys=[]){
-  const ret = side==='ret';
-  return `<div class="lines ${ret?'ret':''}">${lines.map((l,i)=>{
+  const ret = side==='ret', def = S.defMode && !ret;
+  return `<div class="lines ${ret?'ret':''} ${def?'def':''}">${lines.map((l,i)=>{
     const sh = l.items.some(it=>shortKeys.includes(it.k)) ? ' short' : '';
     const tap = l.kind==='item' ? `class="line tap${sh}" data-edit="${l.no}|${esc(l.color)}|${esc(l.size)}" data-side="${side}" role="button"` : `class="line${sh}"`;
     return `<div ${tap}>
@@ -517,7 +569,7 @@ function linesHtml(lines, side, shortKeys=[]){
       <div class="info"><div class="nm">${esc(l.name)}</div>
         <div class="spec ${l.kind==='bundle'&&!ret?'save':''}">${l.kind==='bundle'?(ret?'組合價':`組合價，省 ${money(l.saved)}`):esc(l.spec)}${l.tax===FREE?'　免稅':''}</div></div>
       <div class="q">×${l.qty}</div>
-      <div class="sub">${money(ret ? -l.subtotal : l.subtotal)}</div>
+      ${def ? '' : `<div class="sub">${money(ret ? -l.subtotal : l.subtotal)}</div>`}
       <button class="rm" data-rm="${side}:${i}" aria-label="移除 ${esc(l.name)}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
     </div>`}).join('')}</div>`;
 }
@@ -548,6 +600,16 @@ function renderCheckout(c, r){
     return;
   }
   if(!c.lines.length){ screen='shop'; return render(); }
+  if(S.defMode){
+    $('s-checkout').innerHTML = `
+      <button class="back" data-go="shop">‹ 回上一步修改</button>
+      ${stockBox()}
+      <div class="sect big" style="--accent:var(--def)">${icon('alert')}瑕疵品（記錄後從庫存扣除）</div>
+      ${linesHtml(c.lines, 'out', shortKeys)}
+      <div class="edit-hint">要改數量，點那一行；按垃圾桶整行移除</div>
+      <div class="handler">共 ${c.count} 件 · 不收錢 · 經手人 ${esc(S.staff)}</div>`;
+    return;
+  }
   $('s-checkout').innerHTML = `
     <button class="back" data-go="shop">‹ 繼續加購</button>
     ${stockBox()}
@@ -566,7 +628,8 @@ function stockBox(){
   if(!API_URL) return '';
   if(S.retMode && !S.cart.length) return '<div class="stock ok">按「完成」後，退回的商品會加回庫存</div>';
   switch(chk.state){
-    case 'ok': return S.retMode ? '<div class="stock ok">✓ 換出的商品已確認並保留；按「完成」後退回的商品加回庫存</div>'
+    case 'ok': return S.defMode ? '<div class="stock ok">✓ 庫存已確認並保留；填好瑕疵描述後按「記錄瑕疵品」，就會從庫存扣除</div>'
+      : S.retMode ? '<div class="stock ok">✓ 換出的商品已確認並保留；按「完成」後退回的商品加回庫存</div>'
       : '<div class="stock ok">✓ 庫存已確認並保留，收款後按「完成」</div>';
     case 'short': return `<div class="stock bad"><b>庫存不足，請修改紅色的品項：</b><br>${chk.short.map(s=>
       esc(keyLabel(s.k)) + (s.missing ? '：沒有這個規格' : `：只剩 ${s.avail} 件（要 ${s.want}）`)).join('<br>')}</div>`;
@@ -578,30 +641,36 @@ function stockBox(){
 function renderRecords(){
   const all = S.orders, o = all.filter(x=>x.sync!=='void');
   const sum = k => o.reduce((a,x)=>a+x[k],0);
+  const defN = o.filter(x=>x.defect).reduce((a,x)=>a+x.lines.reduce((b,l)=>b+l.qty,0),0);
   $('s-records').innerHTML = `
     <div class="stats">
-      <div class="stat"><div class="k">訂單數</div><div class="v">${o.length}</div></div>
+      <div class="stat"><div class="k">訂單數</div><div class="v">${o.filter(x=>!x.defect).length}${defN?`<small>瑕疵 ${defN} 件</small>`:''}</div></div>
       <div class="stat"><div class="k">總金額</div><div class="v">${money(sum('total'))}</div></div>
       <div class="stat"><div class="k">應稅</div><div class="v">${money(sum('taxed'))}</div></div>
       <div class="stat"><div class="k">免稅</div><div class="v">${money(sum('free'))}</div></div>
     </div>
-    <button class="btn wide" data-act="ret">${icon('swap')}${S.retMode ? '繼續退換貨' : '退貨 / 換貨'}</button>
+    <div class="modes">
+      <button class="btn wide" data-act="ret">${icon('swap')}${S.retMode ? '繼續退換貨' : '退貨 / 換貨'}</button>
+      <button class="btn wide def" data-act="def">${icon('alert')}${S.defMode ? '繼續登記瑕疵' : '瑕疵品登記'}</button>
+    </div>
     <div class="actions">
       <button class="btn primary" data-act="export">匯出 Excel (CSV)</button>
       <button class="btn danger" data-act="clear">清除全部</button>
     </div>
     ${all.length ? [...all].reverse().map(x=>{
-      const tag = (x.ret ? '<span class="tag ret">退換</span>' : '')
+      const tag = (x.ret ? '<span class="tag ret">退換</span>' : '') + (x.defect ? '<span class="tag def">瑕疵品</span>' : '')
         + (x.sync==='pending' ? '<span class="tag pend">待補送</span>' : x.sync==='void' ? '<span class="tag void">已作廢</span>' : '');
       const del = x.sync==='void' ? ''
         : x.sync==='ok' ? `<button class="del" data-void="${esc(x.no)}">作廢這筆</button>`
         : `<button class="del" data-del="${esc(x.no)}">刪除這筆</button>`;
-      const rt = x.sync!=='void' && !x.ret ? `<button class="rtb" data-retfrom="${esc(x.no)}">${icon('swap',16)}退換貨</button>` : '';
+      const rt = x.sync!=='void' && !x.ret && !x.defect ? `<button class="rtb" data-retfrom="${esc(x.no)}">${icon('swap',16)}退換貨</button>` : '';
+      const amt = x.defect ? `${x.lines.reduce((a,l)=>a+l.qty,0)} 件` : x.ret ? settle(x.total) : money(x.total);
       return `
       <div class="order ${x.sync==='void'?'void':''}">
         <div class="top"><span class="no">${esc(x.no)}${tag}</span><span class="when">${esc(x.time)} · ${esc(x.staff)}</span></div>
         <div class="its">${x.from?`原單 ${esc(x.from)}：`:''}${x.lines.map(l=>esc((l.qty<0?'退 ':x.ret?'換 ':'') + (l.no?`#${l.no} `:'') + l.name + (l.spec?`（${l.spec}）`:'') + ' ×' + Math.abs(l.qty))).join('、')}</div>
-        <div class="bot"><span class="btns">${del}${rt}</span><b>${x.ret ? settle(x.total) : money(x.total)}</b></div>
+        ${x.defect ? `<div class="note">瑕疵：${x.note ? esc(x.note) : '（未填描述）'}</div>` : ''}
+        <div class="bot"><span class="btns">${del}${rt}</span><b>${amt}</b></div>
       </div>`}).join('') : '<div class="empty">還沒有訂單</div>'}`;
 }
 
@@ -616,14 +685,16 @@ function renderBar(c, r){
     bar.classList.remove('hidden');
     btn.disabled = !c.count;
     btn.dataset.act = 'checkout';
-    btn.innerHTML = c.count ? `<span>${c.count} 件</span><span class="amt">${money(c.total)}　結帳 ›</span>` : '<span>點編號開始</span><span></span>';
+    btn.innerHTML = !c.count ? (S.defMode ? '<span>點有瑕疵的商品</span><span></span>' : '<span>點編號開始</span><span></span>')
+      : S.defMode ? `<span>瑕疵 ${c.count} 件</span><span class="amt">下一步 ›</span>`
+      : `<span>${c.count} 件</span><span class="amt">${money(c.total)}　結帳 ›</span>`;
   } else if(screen==='checkout'){
     bar.classList.remove('hidden');
     btn.dataset.act = 'done';
     const st = r && exchangeIssues(c, r).length ? 'bad' : !API_URL || (r && !c.count) ? 'ok' : chk.state;
     btn.disabled = busy || st==='bad' || st==='short' || st==='checking' || st==='idle';
-    const label = busy ? '送出中…' : st==='bad' ? '換貨價格不符，請修改' : st==='short' ? '缺貨，請先修改' : (st==='checking'||st==='idle') ? '確認庫存中…' : r ? '✓ 完成退換貨' : '✓ 完成，下一位';
-    btn.innerHTML = `<span>${label}</span><span class="amt">${r ? settle(c.total - r.total).replace('，不用找錢','') : money(c.total)}</span>`;
+    const label = busy ? '送出中…' : st==='bad' ? '換貨價格不符，請修改' : st==='short' ? '缺貨，請先修改' : (st==='checking'||st==='idle') ? '確認庫存中…' : r ? '✓ 完成退換貨' : S.defMode ? '✓ 記錄瑕疵品' : '✓ 完成，下一位';
+    btn.innerHTML = `<span>${label}</span><span class="amt">${r ? settle(c.total - r.total).replace('，不用找錢','') : S.defMode ? `${c.count} 件` : money(c.total)}</span>`;
   } else bar.classList.add('hidden');
 }
 
@@ -738,7 +809,7 @@ function renderDlg(){
     warn = !existing && max===0; okOff = !existing && max===0;
   }
   else {
-    okLabel = `確定　${money(price*dlg.qty)}`;
+    okLabel = S.defMode ? `確定　瑕疵 ${dlg.qty} 件` : `確定　${money(price*dlg.qty)}`;
     const cap = byEx ? '已到可換的件數' : '已到庫存上限';
     if(dlg.qty > max){ note = byEx ? `同價的退回商品只有 ${max} 件，請減少數量` : `庫存只剩 ${max} 件，請減少數量`; warn = true; okOff = true; }
     else if((stockOn() || byEx) && dlg.qty===max) note = existing && existing!==dlg.qty ? `原本 ${existing} 件 · ${cap}` : cap;
@@ -763,12 +834,15 @@ function renderDlg(){
 async function finish(){
   const c = compute(), r = S.retMode ? compute(S.ret) : null;
   if(busy || !(r ? r.count : c.count)) return;
+  const def = S.defMode;
+  if(def && !S.defNote && !confirm('還沒填瑕疵描述，確定直接記錄？')){ $('defNote').focus(); return; }
   const d = new Date();
   const pad = n => String(n).padStart(2,'0');
-  const ini = S.staff[0].toUpperCase();
+  const ini = def ? '瑕' : S.staff[0].toUpperCase();
   // 退換貨：退回的商品記負數量（後台會加回庫存），換出的記正數量；金額記差額
-  const toLine = (l, sg) => ({no:String(l.no), name:l.name, spec:l.kind==='bundle'?'組合價':l.spec, qty:l.qty*sg, price:l.price,
-    subtotal:l.subtotal*sg, tax:l.tax, items:l.items.map(it=>({k:it.k, q:it.q*sg}))});
+  // 瑕疵品：數量是正數（扣庫存），單價、金額都是 0
+  const toLine = (l, sg) => ({no:String(l.no), name:l.name, spec:l.kind==='bundle'?'組合價':l.spec, qty:l.qty*sg, price:def?0:l.price,
+    subtotal:def?0:l.subtotal*sg, tax:l.tax, items:l.items.map(it=>({k:it.k, q:it.q*sg}))});
   const order = {
     cid: Date.now().toString(36) + Math.random().toString(36).slice(2,8), // 重送時避免重複扣庫存
     date: `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,
@@ -778,6 +852,7 @@ async function finish(){
     taxed:c.taxed-(r?r.taxed:0), free:c.free-(r?r.free:0), total:c.total-(r?r.total:0)
   };
   if(r){ order.ret = true; order.from = S.retFrom; }
+  if(def){ order.defect = true; order.note = S.defNote; order.taxed = order.free = order.total = 0; }
   if(!API_URL){ // 沒接後台：跟以前一樣只記在手機
     S.seq++; order.no = `${ini}-${String(S.seq).padStart(3,'0')}`; order.sync = 'local';
     return recordOrder(order);
@@ -801,8 +876,10 @@ async function finish(){
 function recordOrder(order, msg){
   S.orders.push(order); S.cart = []; S.hold = null; chk = {state:'idle'}; screen = 'shop';
   if(order.ret) endReturn();
+  if(order.defect) endDefect();
   save(); render(); window.scrollTo(0,0);
-  toast(msg || `已記錄 ${order.no}　${order.ret ? '退換貨 · ' + settle(order.total) : money(order.total)}`);
+  toast(msg || `已記錄 ${order.no}　${order.ret ? '退換貨 · ' + settle(order.total)
+    : order.defect ? `瑕疵品 ${order.lines.reduce((a,l)=>a+l.qty,0)} 件，已扣庫存` : money(order.total)}`);
 }
 
 /* ===== 後台連線 ===== */
@@ -895,7 +972,8 @@ function exportCsv(){
   const ST = {ok:'已上傳', pending:'待補送', void:'作廢', local:'手機'};
   const rows = [['單號','日期','時間','經手人','編號','品項','規格','數量','單價','小計','稅別','訂單應稅','訂單免稅','訂單總額','狀態']];
   S.orders.forEach(o=>o.lines.forEach((l,i)=>rows.push([o.no,o.date,o.time,o.staff,l.no||'',l.name,l.spec,l.qty,l.price,l.subtotal,l.tax+'稅',
-    i===0?o.taxed:'', i===0?o.free:'', i===0?o.total:'', (o.ret?`退換貨${o.from?'（原單 '+o.from+'）':''} `:'') + (ST[o.sync]||'手機')])));
+    i===0?o.taxed:'', i===0?o.free:'', i===0?o.total:'', (o.ret?`退換貨${o.from?'（原單 '+o.from+'）':''} `:'')
+      + (o.defect?`瑕疵品：${o.note||'未填描述'} `:'') + (ST[o.sync]||'手機')])));
   const csv = '﻿' + rows.map(r=>r.map(q).join(',')).join('\r\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
@@ -922,9 +1000,14 @@ function toast(msg, undo){ // 有 undo 就多一顆「復原」，停久一點
 /* ===== 事件 ===== */
 document.addEventListener('click', e=>{
   if(e.target===$('mask')){ dlg = null; render(); return; } // 點視窗外＝取消
-  const t = e.target.closest('[data-staff],[data-open],[data-combo],[data-edit],[data-step],[data-pick],[data-color],[data-size],[data-go],[data-act],[data-del],[data-void],[data-rm],[data-side],[data-retfrom]');
+  const t = e.target.closest('[data-staff],[data-open],[data-combo],[data-edit],[data-step],[data-pick],[data-color],[data-size],[data-go],[data-act],[data-del],[data-void],[data-rm],[data-side],[data-retfrom],[data-quick]');
   if(!t || t.disabled) return;
   const ds = t.dataset;
+  if(ds.quick){ // 瑕疵描述快速填入
+    const cur = S.defNote;
+    if(!cur.split(/[、，,\s]+/).includes(ds.quick)) S.defNote = cur ? `${cur}、${ds.quick}` : ds.quick;
+    $('defNote').value = S.defNote; save(); return;
+  }
   if(ds.rm!==undefined){
     const [side, i] = ds.rm.split(':');
     const l = compute(side==='ret' ? S.ret : S.cart).lines[+i];
@@ -963,6 +1046,10 @@ document.addEventListener('click', e=>{
     case 'done': finish(); break;
     case 'export': exportCsv(); break;
     case 'ret': startReturn(); break;
+    case 'def': startDefect(); break;
+    case 'defcancel':
+      if(S.cart.length && !confirm('取消瑕疵品登記？已點的商品會清空。')) break;
+      endDefect(); save(); render(); break;
     case 'retcancel':
       if((S.ret.length || S.cart.length) && !confirm('取消退換貨？已點的商品會清空。')) break;
       endReturn(); save(); render(); break;
@@ -980,6 +1067,7 @@ $('btnStaff').addEventListener('click', ()=>{
   screen='staff'; render();
 });
 $('retFrom').addEventListener('input', e=>{ S.retFrom = e.target.value.trim(); save(); });
+$('defNote').addEventListener('input', e=>{ S.defNote = e.target.value.trim(); save(); });
 $('btnRecords').addEventListener('click',()=>{ screen = screen==='records' ? 'shop' : 'records'; render(); window.scrollTo(0,0); });
 
 render();

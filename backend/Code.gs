@@ -3,6 +3,7 @@
  *
  * 貼到「2026聖誕庫存」試算表的 擴充功能 → Apps Script，部署成網頁應用程式。
  * 試算表要有兩個分頁：「庫存」「訂單明細」（用 2026聖誕庫存_上傳用.xlsx 上傳即可）。
+ * 「庫存」分頁的「瑕疵」欄用選單「聖誕庫存 → 加入「瑕疵」欄」建立；沒有這欄時，瑕疵品暫記在「已售」。
  *
  * 所有會改庫存的動作都在同一把鎖裡做，多台手機同時送單也不會超賣。
  */
@@ -70,7 +71,7 @@ function readStock_() {
     return i;
   };
   const C = { sku: col('產品編號'), name: col('產品名稱'), no: col('App編號'), spec: col('規格'),
-              size: col('尺寸'), total: col('下貨'), sold: col('已售') };
+              size: col('尺寸'), total: col('下貨'), sold: col('已售'), bad: head.indexOf('瑕疵') };
   const rows = [];
   for (let r = 1; r < values.length; r++) {
     const v = values[r];
@@ -78,21 +79,31 @@ function readStock_() {
     const no = v[C.no];
     if (!sku || no === '' || isNaN(Number(no))) continue; // 合計、說明等列跳過
     rows.push({ r: r + 1, sku, name: v[C.name], key: appKey_(Number(no), String(v[C.spec]).trim(), String(v[C.size]).trim()),
-                total: Number(v[C.total]) || 0, sold: Number(v[C.sold]) || 0 });
+                total: Number(v[C.total]) || 0, sold: Number(v[C.sold]) || 0,
+                bad: C.bad >= 0 ? Number(v[C.bad]) || 0 : 0 });
   }
-  return { sh, rows, soldCol: C.sold + 1,
+  return { sh, rows, values, soldCol: C.sold + 1, badCol: C.bad >= 0 ? C.bad + 1 : 0,
            byKey: Object.fromEntries(rows.map(x => [x.key, x])),
            bySku: Object.fromEntries(rows.map(x => [x.sku, x])) };
 }
 
-function writeSold_(st) {
+function writeCol_(st, col, field) {
   // 一次寫整欄（逐格寫太慢）；非商品列（合計等）保持原值
   const last = Math.max(...st.rows.map(x => x.r));
-  const rng = st.sh.getRange(2, st.soldCol, last - 1, 1);
+  const rng = st.sh.getRange(2, col, last - 1, 1);
   const vals = rng.getValues();
-  st.rows.forEach(x => { vals[x.r - 2][0] = x.sold; });
+  st.rows.forEach(x => { vals[x.r - 2][0] = x[field]; });
   rng.setValues(vals);
 }
+// 「已售」和「瑕疵」一起寫回
+function writeSold_(st) {
+  writeCol_(st, st.soldCol, 'sold');
+  if (st.badCol) writeCol_(st, st.badCol, 'bad');
+}
+// 訂單明細的這一列是瑕疵品嗎（單號「瑕-001」）
+const isDefectNo_ = no => String(no).indexOf('瑕-') === 0;
+// 瑕疵品記在「瑕疵」欄；試算表還沒有這欄就記在「已售」
+const field_ = (st, defect) => defect && st.badCol ? 'bad' : 'sold';
 
 /* ===== 暫留 ===== */
 function loadHolds_() {
@@ -114,12 +125,13 @@ function heldQty_(holds, exceptId) {
   return q;
 }
 
-// 各規格「可賣」＝ 下貨 − 已售 − 別人暫留
+// 各規格「可賣」＝ 下貨 − 已售 − 瑕疵 − 別人暫留
+const onHand_ = x => x.total - x.sold - x.bad;
 function stockView_() {
   const st = readStock_();
   const held = heldQty_(loadHolds_());
   const out = {};
-  st.rows.forEach(x => { out[x.key] = { avail: x.total - x.sold - (held[x.key] || 0), held: held[x.key] || 0 }; });
+  st.rows.forEach(x => { out[x.key] = { avail: onHand_(x) - (held[x.key] || 0), held: held[x.key] || 0 }; });
   return out;
 }
 
@@ -135,7 +147,7 @@ function shortage_(st, holds, want, exceptId) {
   const short = [];
   Object.entries(want).forEach(([k, q]) => {
     const x = st.byKey[k];
-    const avail = x ? x.total - x.sold - (held[k] || 0) : 0;
+    const avail = x ? onHand_(x) - (held[k] || 0) : 0;
     if (q > avail) short.push({ k, want: q, avail: Math.max(0, avail), missing: !x });
   });
   return short;
@@ -188,19 +200,22 @@ function commit_(req) {
   const short = shortage_(st, holds, want, req.holdId);
   if (short.length && !req.force) return { ok: false, short };
 
-  // 扣庫存（退回的加回去）
-  Object.entries(net).forEach(([k, q]) => { if (st.byKey[k]) st.byKey[k].sold += q; });
+  // 扣庫存（退回的加回去）；瑕疵品記在「瑕疵」欄
+  const f = field_(st, o.defect);
+  Object.entries(net).forEach(([k, q]) => { if (st.byKey[k]) st.byKey[k][f] += q; });
   writeSold_(st);
   if (req.holdId) { delete holds[req.holdId]; saveHolds_(holds); }
 
-  // 單號：經手人字首-流水號（後台統一編，多台手機不會撞號）
+  // 單號：經手人字首-流水號（後台統一編，多台手機不會撞號）；瑕疵品另編「瑕-流水號」
   const props = PropertiesService.getScriptProperties();
-  const ini = String(o.staff || '?').charAt(0).toUpperCase();
+  const ini = o.defect ? '瑕' : String(o.staff || '?').charAt(0).toUpperCase();
   const seq = Number(props.getProperty('seq_' + ini) || 0) + 1;
   props.setProperty('seq_' + ini, String(seq));
   const no = `${ini}-${String(seq).padStart(3, '0')}`;
 
   const notes = [];
+  if (o.defect) notes.push('瑕疵品' + (o.note ? `：${String(o.note).replace(/[\r\n]+/g, ' ')}` : '（未填描述）')
+    + (st.badCol ? '' : '（試算表沒有「瑕疵」欄，暫記在已售）'));
   if (o.ret) notes.push('退換貨' + (o.from ? `（原單 ${o.from}）` : ''));
   if (req.offline) notes.push('離線補登');
   const over = Object.keys(net).filter(k => net[k] < 0 && st.byKey[k] && st.byKey[k].sold < 0);
@@ -228,7 +243,8 @@ function void_(req) {
   for (let r = 1; r < values.length; r++) {
     const v = values[r];
     if (String(v[0]) !== String(req.no) || v[15] !== '有效') continue;
-    String(v[11]).split('+').forEach(sku => { const x = st.bySku[sku]; if (x) x.sold -= Number(v[7]) || 0; });
+    const f = field_(st, isDefectNo_(v[0]));
+    String(v[11]).split('+').forEach(sku => { const x = st.bySku[sku]; if (x) x[f] -= Number(v[7]) || 0; });
     osh.getRange(r + 1, 16).setValue('作廢');
     if (!found) osh.getRange(r + 1, 17).setValue([v[16], `作廢 by ${req.staff || ''}`].filter(String).join('；'));
     found++;
@@ -241,18 +257,19 @@ function void_(req) {
 /* ===== 試算表選單：手動修正時使用 ===== */
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('聖誕庫存')
-    .addItem('依訂單明細重新計算「已售」', 'recalcSold')
+    .addItem('依訂單明細重新計算「已售」「瑕疵」', 'recalcSold')
     .addItem('清除所有暫留', 'clearHolds')
+    .addItem('加入「瑕疵」欄（只要做一次）', 'addDefectColumn')
     .addSeparator()
     .addItem('活動前重置（清除測試資料）', 'resetForEvent')
     .addToUi();
 }
 
-// 清掉所有訂單、已售歸零、清暫留、單號從 001 重新開始。下貨數量不動。
+// 清掉所有訂單、已售和瑕疵歸零、清暫留、單號從 001 重新開始。下貨數量不動。
 function resetForEvent() {
   const ui = SpreadsheetApp.getUi();
   const ans = ui.prompt('活動前重置',
-    '會刪除「訂單明細」的所有訂單、把「已售」歸零、清除暫留，單號從 001 重新開始。\n' +
+    '會刪除「訂單明細」的所有訂單、把「已售」「瑕疵」歸零、清除暫留，單號從 001 重新開始。\n' +
     '「下貨」數量不會動。活動開始後請勿使用！\n\n確定要重置，請輸入「重置」兩個字：',
     ui.ButtonSet.OK_CANCEL);
   if (ans.getSelectedButton() !== ui.Button.OK || ans.getResponseText().trim() !== '重置') {
@@ -269,29 +286,78 @@ function resetForEvent() {
       osh.getRange(2, 1, last - 1, osh.getLastColumn()).clearContent(); // 不用 deleteRows：凍結列以下不能全刪
     }
     const st = readStock_();
-    st.rows.forEach(x => { x.sold = 0; });
+    st.rows.forEach(x => { x.sold = 0; x.bad = 0; });
     writeSold_(st);
     const props = PropertiesService.getScriptProperties();
     Object.keys(props.getProperties()).forEach(k => {
       if (k === PROP_HOLDS || k.indexOf('seq_') === 0) props.deleteProperty(k);
     });
   } finally { lock.releaseLock(); }
-  ui.alert(`重置完成：刪除 ${n} 筆訂單，已售歸零，單號從 001 開始。\n\n記得每台手機也要進「紀錄 → 清除全部」。`);
+  ui.alert(`重置完成：刪除 ${n} 筆訂單，已售和瑕疵歸零，單號從 001 開始。\n\n記得每台手機也要進「紀錄 → 清除全部」。`);
 }
 
 function recalcSold() {
   const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  let st;
   try {
-    const st = readStock_();
-    st.rows.forEach(x => { x.sold = 0; });
+    st = readStock_();
+    st.rows.forEach(x => { x.sold = 0; x.bad = 0; });
     const values = SpreadsheetApp.getActive().getSheetByName(SHEET_ORDERS).getDataRange().getValues();
     for (let r = 1; r < values.length; r++) {
       if (values[r][15] !== '有效') continue;
-      String(values[r][11]).split('+').forEach(sku => { const x = st.bySku[sku]; if (x) x.sold += Number(values[r][7]) || 0; });
+      const f = field_(st, isDefectNo_(values[r][0]));
+      String(values[r][11]).split('+').forEach(sku => { const x = st.bySku[sku]; if (x) x[f] += Number(values[r][7]) || 0; });
     }
     writeSold_(st);
   } finally { lock.releaseLock(); }
-  SpreadsheetApp.getUi().alert('已依訂單明細重新計算「已售」。');
+  SpreadsheetApp.getUi().alert('已依訂單明細重新計算「已售」' + (st.badCol ? '和「瑕疵」。' : '。'));
+}
+
+// 在「已售」右邊插入「瑕疵」欄，剩餘改成 下貨 − 已售 − 瑕疵，合計列也加上加總。
+// 已經記在「已售」的瑕疵單（單號 瑕-）會搬到「瑕疵」欄。
+function addDefectColumn() {
+  const ui = SpreadsheetApp.getUi();
+  const lock = LockService.getScriptLock(); lock.waitLock(25000);
+  let moved = 0;
+  try {
+    let st = readStock_();
+    if (st.badCol) { ui.alert('「瑕疵」欄已經存在，不用再加。'); return; }
+    const head = st.values[0].map(String);
+    st.sh.insertColumnAfter(st.soldCol);
+    const badCol = st.soldCol + 1;
+    st.sh.getRange(1, badCol).setValue('瑕疵');
+    // 插入後的欄號（在已售右邊的欄會被往右推一格）；找不到就是 0
+    const newCol = name => { const i = head.indexOf(name); return i < 0 ? 0 : i + 1 + (i + 1 > st.soldCol ? 1 : 0); };
+    const A1 = c => st.sh.getRange(1, c).getA1Notation().replace(/\d+/g, '');
+    const cLeft = newCol('剩餘'), cBack = newCol('退貨'), cDiff = newCol('差異');
+    const F = A1(newCol('下貨')), G = A1(st.soldCol), H = A1(badCol);
+    const first = Math.min(...st.rows.map(x => x.r)), last = Math.max(...st.rows.map(x => x.r));
+    st.rows.forEach(x => {
+      const r = x.r;
+      st.sh.getRange(r, badCol).setValue(0);
+      // 剩餘＝還能賣的（扣掉瑕疵）
+      if (cLeft) st.sh.getRange(r, cLeft).setFormula(`=${F}${r}-${G}${r}-${H}${r}`);
+      // 差異：點貨時瑕疵品也一起算進「退貨」，所以要加回瑕疵
+      if (cLeft && cBack && cDiff) {
+        const I = A1(cLeft), J = A1(cBack);
+        st.sh.getRange(r, cDiff).setFormula(`=IF(${J}${r}="","",${I}${r}+${H}${r}-${J}${r})`);
+      }
+    });
+    const totalRow = st.values.findIndex(v => String(v[0]).trim() === '合計');
+    if (totalRow > 0) st.sh.getRange(totalRow + 1, badCol).setFormula(`=SUM(${H}${first}:${H}${last})`);
+    SpreadsheetApp.flush();
+
+    // 之前記在「已售」的瑕疵品搬過來
+    st = readStock_();
+    const values = SpreadsheetApp.getActive().getSheetByName(SHEET_ORDERS).getDataRange().getValues();
+    for (let r = 1; r < values.length; r++) {
+      if (values[r][15] !== '有效' || !isDefectNo_(values[r][0])) continue;
+      const q = Number(values[r][7]) || 0;
+      String(values[r][11]).split('+').forEach(sku => { const x = st.bySku[sku]; if (x) { x.sold -= q; x.bad += q; moved += q; } });
+    }
+    if (moved) writeSold_(st);
+  } finally { lock.releaseLock(); }
+  ui.alert('已加入「瑕疵」欄。\n「剩餘」改成 下貨 − 已售 − 瑕疵（還能賣的件數）。\n「差異」改成 剩餘 + 瑕疵 − 退貨（點貨時瑕疵品一起算進退貨）。' +(moved ? `\n之前登記的 ${moved} 件瑕疵品已從「已售」搬到「瑕疵」。` : ''));
 }
 
 function clearHolds() {
