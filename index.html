@@ -223,7 +223,6 @@ header.add{background:var(--add-soft)}
 .retbar.add .orig{font-size:14px;color:var(--muted);background:var(--bg);border-radius:8px;padding:8px 10px}
 .tag.add{background:var(--add-soft);color:var(--add)}
 .order .rtb.add{color:var(--add)}
-.order .added{font-size:13px;color:var(--add);margin:-2px 0 6px}
 .addto{background:var(--add-soft);color:var(--add);border-radius:var(--radius);padding:10px 12px;margin:0 0 10px;font-size:15px;
   display:flex;align-items:center;gap:6px;font-weight:600}
 </style>
@@ -383,7 +382,7 @@ function startDefect(){
 }
 function endDefect(){ if(S.defMode){ S.defMode = false; S.cart = []; S.defNote = ''; } }
 
-/* ===== 補登：原訂單漏打的商品。照一般結帳，另開新單號，備註「補登（原單 E-012）」 ===== */
+/* ===== 補登：原訂單漏打的商品。照一般結帳收這幾件的錢，併入原單（同一個單號），試算表備註「補登」 ===== */
 function startAdd(from){
   if(S.addFrom !== from){
     const busyCart = S.cart.length || (S.retMode && S.ret.length);
@@ -395,8 +394,12 @@ function startAdd(from){
   screen = 'shop'; save(); render(); window.scrollTo(0,0);
 }
 function endAdd(){ if(S.addFrom){ S.addFrom = ''; S.cart = []; } }
-const origOrder = () => S.orders.find(o=>o.no===S.addFrom);
-const itemsText = x => x.lines.map(l=>(l.qty<0?'退 ':x.ret?'換 ':'') + (l.no?`#${l.no} `:'') + l.name + (l.spec?`（${l.spec}）`:'') + ' ×' + Math.abs(l.qty)).join('、');
+const origOrder = (no=S.addFrom) => S.orders.find(o=>o.no===no && !o.add && o.sync!=='void');
+function mergeAdd(orig, order){ // 補登的商品併進原單，金額加上去
+  orig.lines.push(...order.lines.map(l=>({...l, add:true})));
+  ['taxed','free','total'].forEach(k=>orig[k] += order[k]);
+}
+const itemsText = x => x.lines.map(l=>(l.qty<0?'退 ':x.ret?'換 ':l.add?'補 ':'') + (l.no?`#${l.no} `:'') + l.name + (l.spec?`（${l.spec}）`:'') + ' ×' + Math.abs(l.qty)).join('、');
 
 /* 換貨規則：換出的商品要跟退回的「同價、同稅別」，件數不能多於退回的（多退的部分就退錢）
    以結帳行為單位比對，所以組合（$2,000）只能換組合，單買 11 可以換 12（都是 $950 應稅） */
@@ -573,7 +576,7 @@ function renderShop(){
     <div class="retbar add">
       <div class="rt"><b>${icon('plus',22)}補登到 ${esc(S.addFrom)}</b><button data-act="addcancel">取消補登</button></div>
       ${oo ? `<div class="orig">原單：${esc(itemsText(oo))}</div>` : ''}
-      <div class="hint">點客人漏掉的商品。完成後會另開一張單收款，試算表備註「補登（原單 ${esc(S.addFrom)}）」</div>
+      <div class="hint">點客人漏掉的商品，只收這幾件的錢。完成後併入原單 ${esc(S.addFrom)}（同一個單號），試算表備註「補登」</div>
     </div>`;
   const retbar = !S.retMode ? defbar || addbar : `
     <div class="retbar">
@@ -695,21 +698,20 @@ function renderRecords(){
       <button class="btn danger" data-act="clear">清除全部</button>
     </div>
     ${all.length ? [...all].reverse().map(x=>{
-      const tag = (x.ret ? '<span class="tag ret">退換</span>' : '') + (x.defect ? '<span class="tag def">瑕疵品</span>' : '') + (x.add ? '<span class="tag add">補登</span>' : '')
+      const tag = (x.ret ? '<span class="tag ret">退換</span>' : '') + (x.defect ? '<span class="tag def">瑕疵品</span>' : '')
+        + (x.add ? '<span class="tag add">補登</span>' : x.lines.some(l=>l.add) ? '<span class="tag add">含補登</span>' : '')
         + (x.sync==='pending' ? '<span class="tag pend">待補送</span>' : x.sync==='void' ? '<span class="tag void">已作廢</span>' : '');
       const del = x.sync==='void' ? ''
         : x.sync==='ok' ? `<button class="del" data-void="${esc(x.no)}">作廢這筆</button>`
         : `<button class="del" data-del="${esc(x.no)}">刪除這筆</button>`;
-      const rt = x.sync!=='void' && !x.ret && !x.defect ? `<button class="rtb" data-retfrom="${esc(x.no)}">${icon('swap',16)}退換貨</button>` : '';
+      const rt = x.sync!=='void' && !x.ret && !x.defect && !x.add ? `<button class="rtb" data-retfrom="${esc(x.no)}">${icon('swap',16)}退換貨</button>` : '';
       const ad = x.sync!=='void' && !x.ret && !x.defect && !x.add ? `<button class="rtb add" data-addto="${esc(x.no)}">${icon('plus',16)}補登</button>` : '';
-      const adds = all.filter(y=>y.add && y.from===x.no && y.sync!=='void').map(y=>y.no);
       const amt = x.defect ? `${x.lines.reduce((a,l)=>a+l.qty,0)} 件` : x.ret ? settle(x.total) : money(x.total);
       return `
       <div class="order ${x.sync==='void'?'void':''}">
         <div class="top"><span class="no">${esc(x.no)}${tag}</span><span class="when">${esc(x.time)} · ${esc(x.staff)}</span></div>
         <div class="its">${x.from?`${x.add?'補登到原單':'原單'} ${esc(x.from)}：`:''}${esc(itemsText(x))}</div>
         ${x.defect ? `<div class="note">瑕疵：${x.note ? esc(x.note) : '（未填描述）'}</div>` : ''}
-        ${adds.length ? `<div class="added">已補登：${adds.map(esc).join('、')}</div>` : ''}
         <div class="bot"><span class="btns">${del}${ad}${rt}</span><b>${amt}</b></div>
       </div>`}).join('') : '<div class="empty">還沒有訂單</div>'}`;
 }
@@ -894,6 +896,16 @@ async function finish(){
   if(r){ order.ret = true; order.from = S.retFrom; }
   if(S.addFrom && !r && !def){ order.add = true; order.from = S.addFrom; }
   if(def){ order.defect = true; order.note = S.defNote; order.taxed = order.free = order.total = 0; }
+  if(order.add){ // 補登：沿用原單號
+    const orig = origOrder(order.from);
+    order.no = order.from;
+    if(!API_URL || (orig && orig.sync!=='ok')){ // 沒接後台，或原單還沒送出：直接併進原單，之後整筆一起送
+      if(S.hold) releaseHold();
+      order.sync = 'local';
+      recordOrder(order);
+      return syncPending();
+    }
+  }
   if(!API_URL){ // 沒接後台：跟以前一樣只記在手機
     S.seq++; order.no = `${ini}-${String(S.seq).padStart(3,'0')}`; order.sync = 'local';
     return recordOrder(order);
@@ -905,7 +917,9 @@ async function finish(){
   try{ res = await api({action:'commit', holdId:S.hold && S.hold.id, clientId:order.cid, order}); }
   catch(e){ // 網路不通：先存手機，之後補送
     online = false; busy = false;
-    S.seq++; order.no = `${ini}-離線${S.seq}`; order.sync = 'pending';
+    S.seq++; order.sync = 'pending';
+    if(order.add){ order.no = `${order.from} 補登·離線${S.seq}`; return recordOrder(order, `網路不通，補登先存在手機，連線後自動補到 ${order.from}`); }
+    order.no = `${ini}-離線${S.seq}`;
     return recordOrder(order, `網路不通，${order.no} 先存在手機，連線後自動補送`);
   }
   busy = false; gotStock(res);
@@ -915,13 +929,15 @@ async function finish(){
 }
 
 function recordOrder(order, msg){
-  S.orders.push(order); S.cart = []; S.hold = null; chk = {state:'idle'}; screen = 'shop';
+  const orig = order.add && order.sync!=='pending' && origOrder(order.from);
+  if(orig) mergeAdd(orig, order); else S.orders.push(order); // 手機上找不到原單（被清掉了）就單獨列一筆
+  S.cart = []; S.hold = null; chk = {state:'idle'}; screen = 'shop';
   if(order.ret) endReturn();
   if(order.defect) endDefect();
   if(order.add) endAdd();
   save(); render(); window.scrollTo(0,0);
-  toast(msg || `已記錄 ${order.no}　${order.ret ? '退換貨 · ' + settle(order.total) : order.add ? `補登到 ${order.from} · ${money(order.total)}`
-    : order.defect ? `瑕疵品 ${order.lines.reduce((a,l)=>a+l.qty,0)} 件，已扣庫存` : money(order.total)}`);
+  toast(msg || (order.add ? `已補登到 ${order.from}　補收 ${money(order.total)}` : `已記錄 ${order.no}　${order.ret ? '退換貨 · ' + settle(order.total)
+    : order.defect ? `瑕疵品 ${order.lines.reduce((a,l)=>a+l.qty,0)} 件，已扣庫存` : money(order.total)}`));
 }
 
 /* ===== 後台連線 ===== */
@@ -990,6 +1006,12 @@ async function syncPending(){
       const res = await api({action:'commit', clientId:o.cid, force:true, offline:true, order:o});
       gotStock(res);
       if(!res.ok){ toast(`補送 ${o.no} 失敗：${res.error||''}`); break; }
+      if(o.add){ // 離線時的補登：送出後併進原單
+        const orig = origOrder(o.from);
+        if(orig){ mergeAdd(orig, o); S.orders.splice(S.orders.indexOf(o), 1); }
+        else { o.no = res.no; o.sync = 'ok'; }
+        save(); toast(`已補送補登到 ${o.from}`); continue;
+      }
       const old = o.no; o.no = res.no; o.sync = 'ok';
       // 離線單號送出後會換成正式單號：參照它的補登／退換貨也跟著改
       S.orders.forEach(x=>{ if(x.from===old) x.from = res.no; });
@@ -1003,13 +1025,15 @@ async function syncPending(){
 }
 
 async function voidOrder(no){
-  const adds = S.orders.filter(o=>o.add && o.from===no && o.sync!=='void').map(o=>o.no);
-  if(!confirm(`確定作廢訂單 ${no}？商品會加回庫存，試算表保留紀錄。` + (adds.length ? `\n\n補登單 ${adds.join('、')} 不會一起作廢，需要的話請另外作廢。` : ''))) return;
+  const o0 = S.orders.find(o=>o.no===no);
+  const hasAdd = (o0 && o0.lines.some(l=>l.add)) || S.orders.some(o=>o.add && o.from===no && o.sync==='pending');
+  if(!confirm(`確定作廢訂單 ${no}？商品會加回庫存，試算表保留紀錄。` + (hasAdd ? '\n\n補登的商品也會一起作廢。' : ''))) return;
   try{
     const res = await api({action:'void', no, staff:S.staff});
     gotStock(res);
     if(!res.ok){ toast(res.error || '作廢失敗'); return; }
-    S.orders.forEach(o=>{ if(o.no===no) o.sync = 'void'; });
+    // 還沒送出的補登也一起作廢（還沒扣庫存，不用送）
+    S.orders.forEach(o=>{ if(o.no===no || (o.add && o.from===no && o.sync==='pending')) o.sync = 'void'; });
     save(); render(); toast(`已作廢 ${no}`);
   }catch(e){ toast('需要網路才能作廢'); }
 }
@@ -1020,7 +1044,7 @@ function exportCsv(){
   const ST = {ok:'已上傳', pending:'待補送', void:'作廢', local:'手機'};
   const rows = [['單號','日期','時間','經手人','編號','品項','規格','數量','單價','小計','稅別','訂單應稅','訂單免稅','訂單總額','狀態']];
   S.orders.forEach(o=>o.lines.forEach((l,i)=>rows.push([o.no,o.date,o.time,o.staff,l.no||'',l.name,l.spec,l.qty,l.price,l.subtotal,l.tax+'稅',
-    i===0?o.taxed:'', i===0?o.free:'', i===0?o.total:'', (o.ret?`退換貨${o.from?'（原單 '+o.from+'）':''} `:'') + (o.add?`補登（原單 ${o.from}） `:'')
+    i===0?o.taxed:'', i===0?o.free:'', i===0?o.total:'', (o.ret?`退換貨${o.from?'（原單 '+o.from+'）':''} `:'') + (o.add||l.add?'補登 ':'')
       + (o.defect?`瑕疵品：${o.note||'未填描述'} `:'') + (ST[o.sync]||'手機')])));
   const csv = '﻿' + rows.map(r=>r.map(q).join(',')).join('\r\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});

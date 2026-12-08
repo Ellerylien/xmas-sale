@@ -187,6 +187,19 @@ function commit_(req) {
     if (hit) return { ok: true, no: osh.getRange(hit.getRow(), 1).getValue(), dup: true };
   }
 
+  // 補登：沿用原單號。原單要存在而且還有效；記下原單第一列（應稅／免稅／總額記在那一列）
+  let origRow = 0;
+  if (o.add) {
+    const from = String(o.from || '');
+    if (!from) return { ok: false, error: '補登沒有原單號' };
+    const last = osh.getLastRow();
+    const vals = last > 1 ? osh.getRange(2, 1, last - 1, 16).getValues() : [];
+    const i = vals.findIndex(v => String(v[0]) === from);
+    if (i < 0) return { ok: false, error: `試算表找不到原單 ${from}` };
+    if (!vals.some(v => String(v[0]) === from && v[15] === '有效')) return { ok: false, error: `原單 ${from} 已作廢，不能補登` };
+    origRow = i + 2;
+  }
+
   const st = readStock_();
   const holds = loadHolds_();
   // 各規格淨數量：一般售出是正數；退換貨時，客人退回的商品是負數（加回庫存）
@@ -206,19 +219,24 @@ function commit_(req) {
   writeSold_(st);
   if (req.holdId) { delete holds[req.holdId]; saveHolds_(holds); }
 
-  // 單號：經手人字首-流水號（後台統一編，多台手機不會撞號）；瑕疵品另編「瑕-流水號」
-  const props = PropertiesService.getScriptProperties();
-  const ini = o.defect ? '瑕' : String(o.staff || '?').charAt(0).toUpperCase();
-  const seq = Number(props.getProperty('seq_' + ini) || 0) + 1;
-  props.setProperty('seq_' + ini, String(seq));
-  const no = `${ini}-${String(seq).padStart(3, '0')}`;
+  // 單號：經手人字首-流水號（後台統一編，多台手機不會撞號）；瑕疵品另編「瑕-流水號」；補登沿用原單號
+  let no;
+  if (o.add) no = String(o.from);
+  else {
+    const props = PropertiesService.getScriptProperties();
+    const ini = o.defect ? '瑕' : String(o.staff || '?').charAt(0).toUpperCase();
+    const seq = Number(props.getProperty('seq_' + ini) || 0) + 1;
+    props.setProperty('seq_' + ini, String(seq));
+    no = `${ini}-${String(seq).padStart(3, '0')}`;
+  }
 
   const notes = [];
   if (o.defect) notes.push('瑕疵品' + (o.note ? `：${String(o.note).replace(/[\r\n]+/g, ' ')}` : '（未填描述）')
     + (st.badCol ? '' : '（試算表沒有「瑕疵」欄，暫記在已售）'));
   if (o.ret) notes.push('退換貨' + (o.from ? `（原單 ${o.from}）` : ''));
-  if (o.add) notes.push('補登' + (o.from ? `（原單 ${o.from}）` : ''));
-  if (req.offline) notes.push('離線補登');
+  if (o.add) notes.push('補登');
+  else if (o.lines.some(l => l.add)) notes.push('含補登'); // 原單還沒送出就補登，整筆一起送
+  if (req.offline) notes.push('離線補送');
   const over = Object.keys(net).filter(k => net[k] < 0 && st.byKey[k] && st.byKey[k].sold < 0);
   if (over.length) notes.push('退回多於已售：' + over.map(k => st.byKey[k].sku).join('、'));
   if (short.length) notes.push('超賣：' + short.map(s => {
@@ -228,10 +246,16 @@ function commit_(req) {
   const rows = o.lines.map((l, i) => [
     no, o.date, o.time, o.staff, l.no, l.name, l.spec, l.qty, l.price, l.subtotal, l.tax + '稅',
     (l.items || []).map(it => (st.byKey[it.k] || {}).sku || ('?' + it.k)).join('+'),
-    i === 0 ? o.taxed : '', i === 0 ? o.free : '', i === 0 ? o.total : '',
+    // 補登的列不寫金額，改加到原單第一列，這樣每個單號只有一個總額
+    i === 0 && !o.add ? o.taxed : '', i === 0 && !o.add ? o.free : '', i === 0 && !o.add ? o.total : '',
     '有效', i === 0 ? notes.join('；') : '', i === 0 ? (req.clientId || '') : ''
   ]);
   osh.getRange(osh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  if (origRow) {
+    const sum = osh.getRange(origRow, 13, 1, 3), t = sum.getValues()[0];
+    sum.setValues([[(Number(t[0]) || 0) + (Number(o.taxed) || 0), (Number(t[1]) || 0) + (Number(o.free) || 0),
+      (Number(t[2]) || 0) + (Number(o.total) || 0)]]);
+  }
   return { ok: true, no, warn: short };
 }
 
