@@ -265,6 +265,12 @@ function onOpen() {
     .addToUi();
 }
 
+// 結果用右下角的提示框顯示（按 X 才會關）。不用 ui.alert：alert 會讓程式暫停等按鈕，
+// Google 有時接不回來，就會跳「恢復執行指令碼時出現錯誤」，雖然事情其實已經做完了。
+function notify_(msg) {
+  SpreadsheetApp.getActive().toast(String(msg).replace(/\n+/g, ' '), '聖誕庫存', -1);
+}
+
 // 清掉所有訂單、已售和瑕疵歸零、清暫留、單號從 001 重新開始。下貨數量不動。
 function resetForEvent() {
   const ui = SpreadsheetApp.getUi();
@@ -273,27 +279,39 @@ function resetForEvent() {
     '「下貨」數量不會動。活動開始後請勿使用！\n\n確定要重置，請輸入「重置」兩個字：',
     ui.ButtonSet.OK_CANCEL);
   if (ans.getSelectedButton() !== ui.Button.OK || ans.getResponseText().trim() !== '重置') {
-    ui.alert('已取消，沒有任何變更。');
+    notify_('已取消，沒有任何變更。');
     return;
   }
-  const lock = LockService.getScriptLock(); lock.waitLock(25000);
-  let n = 0;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) { notify_('後台正在處理別的動作（可能有手機在送單），請稍後再試。'); return; }
+  let n = 0, step = '檢查試算表';
   try {
+    // 先把要用到的東西都檢查過，有問題就在刪任何資料之前停下來
     const osh = SpreadsheetApp.getActive().getSheetByName(SHEET_ORDERS);
+    if (!osh) throw new Error(`找不到「${SHEET_ORDERS}」分頁（分頁名稱是不是被改了？）`);
+    const st = readStock_();   // 缺「庫存」分頁或欄位名稱被改，會在這裡說是哪一個
+    if (!st.rows.length) throw new Error('「庫存」分頁讀不到任何商品列（「產品編號」「App編號」欄是不是被清空或改成文字了？）');
+
+    step = '清除「訂單明細」';
     const last = osh.getLastRow();
     if (last > 1) {
-      n = new Set(osh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0]))).size;
-      osh.getRange(2, 1, last - 1, osh.getLastColumn()).clearContent(); // 不用 deleteRows：凍結列以下不能全刪
+      n = new Set(osh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0])).filter(String)).size;
+      osh.getRange(2, 1, last - 1, osh.getMaxColumns()).clearContent(); // 不用 deleteRows：凍結列以下不能全刪
     }
-    const st = readStock_();
+    step = '把「已售」「瑕疵」歸零';
     st.rows.forEach(x => { x.sold = 0; x.bad = 0; });
     writeSold_(st);
+    step = '清除暫留和單號';
     const props = PropertiesService.getScriptProperties();
     Object.keys(props.getProperties()).forEach(k => {
       if (k === PROP_HOLDS || k.indexOf('seq_') === 0) props.deleteProperty(k);
     });
+  } catch (err) {
+    notify_(`重置失敗（卡在：${step}）\n\n原因：${err && err.message || err}` +
+      (step === '檢查試算表' ? '\n\n還沒有刪除任何資料，修正後再按一次即可。' : '\n\n修正後再按一次重置即可，會從頭再做一遍。'));
+    return;
   } finally { lock.releaseLock(); }
-  ui.alert(`重置完成：刪除 ${n} 筆訂單，已售和瑕疵歸零，單號從 001 開始。\n\n記得每台手機也要進「紀錄 → 清除全部」。`);
+  notify_(`重置完成：刪除 ${n} 筆訂單，已售和瑕疵歸零，單號從 001 開始。\n\n記得每台手機也要進「紀錄 → 清除全部」。`);
 }
 
 function recalcSold() {
@@ -310,18 +328,17 @@ function recalcSold() {
     }
     writeSold_(st);
   } finally { lock.releaseLock(); }
-  SpreadsheetApp.getUi().alert('已依訂單明細重新計算「已售」' + (st.badCol ? '和「瑕疵」。' : '。'));
+  notify_('已依訂單明細重新計算「已售」' + (st.badCol ? '和「瑕疵」。' : '。'));
 }
 
 // 在「已售」右邊插入「瑕疵」欄，剩餘改成 下貨 − 已售 − 瑕疵，合計列也加上加總。
 // 已經記在「已售」的瑕疵單（單號 瑕-）會搬到「瑕疵」欄。
 function addDefectColumn() {
-  const ui = SpreadsheetApp.getUi();
   const lock = LockService.getScriptLock(); lock.waitLock(25000);
   let moved = 0;
   try {
     let st = readStock_();
-    if (st.badCol) { ui.alert('「瑕疵」欄已經存在，不用再加。'); return; }
+    if (st.badCol) { notify_('「瑕疵」欄已經存在，不用再加。'); return; }
     const head = st.values[0].map(String);
     st.sh.insertColumnAfter(st.soldCol);
     const badCol = st.soldCol + 1;
@@ -357,10 +374,10 @@ function addDefectColumn() {
     }
     if (moved) writeSold_(st);
   } finally { lock.releaseLock(); }
-  ui.alert('已加入「瑕疵」欄。\n「剩餘」改成 下貨 − 已售 − 瑕疵（還能賣的件數）。\n「差異」改成 剩餘 + 瑕疵 − 退貨（點貨時瑕疵品一起算進退貨）。' +(moved ? `\n之前登記的 ${moved} 件瑕疵品已從「已售」搬到「瑕疵」。` : ''));
+  notify_('已加入「瑕疵」欄。\n「剩餘」改成 下貨 − 已售 − 瑕疵（還能賣的件數）。\n「差異」改成 剩餘 + 瑕疵 − 退貨（點貨時瑕疵品一起算進退貨）。' +(moved ? `\n之前登記的 ${moved} 件瑕疵品已從「已售」搬到「瑕疵」。` : ''));
 }
 
 function clearHolds() {
   PropertiesService.getScriptProperties().deleteProperty(PROP_HOLDS);
-  SpreadsheetApp.getUi().alert('已清除所有暫留。');
+  notify_('已清除所有暫留。');
 }
