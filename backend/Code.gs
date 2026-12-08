@@ -217,6 +217,7 @@ function commit_(req) {
   if (o.defect) notes.push('瑕疵品' + (o.note ? `：${String(o.note).replace(/[\r\n]+/g, ' ')}` : '（未填描述）')
     + (st.badCol ? '' : '（試算表沒有「瑕疵」欄，暫記在已售）'));
   if (o.ret) notes.push('退換貨' + (o.from ? `（原單 ${o.from}）` : ''));
+  if (o.add) notes.push('補登' + (o.from ? `（原單 ${o.from}）` : ''));
   if (req.offline) notes.push('離線補登');
   const over = Object.keys(net).filter(k => net[k] < 0 && st.byKey[k] && st.byKey[k].sold < 0);
   if (over.length) notes.push('退回多於已售：' + over.map(k => st.byKey[k].sku).join('、'));
